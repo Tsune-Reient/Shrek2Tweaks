@@ -13,7 +13,7 @@ build/ink.ttf: src/ink.py | build
 build/Shrek2Widescreen.asi build/check-layout.exe build/check-scale.exe: build/ink.ttf
 LDLIBS = -lbcrypt -lshell32 -lgdi32
 
-build/Shrek2Widescreen.asi: src/plugin.cpp src/scale.hpp src/advanced.hpp src/bindings.hpp src/tutorial.hpp src/language.hpp src/display.hpp src/close.hpp src/hooks.S src/bars.inc src/menu.hpp src/poster.h src/hud.hpp src/movie.hpp | build
+build/Shrek2Widescreen.asi: src/plugin.cpp src/scale.hpp src/depth.hpp src/advanced.hpp src/bindings.hpp src/tutorial.hpp src/language.hpp src/display.hpp src/close.hpp src/hooks.S src/bars.inc src/menu.hpp src/poster.h src/hud.hpp src/movie.hpp | build
 	$(CXX32) $(FLAGS) -shared -static -s -Wl,--no-insert-timestamp -o $@ src/plugin.cpp src/hooks.S $(LDLIBS)
 
 build/check: src/check.cpp src/menu.hpp src/poster.h src/hud.hpp src/movie.hpp | build
@@ -38,7 +38,7 @@ release: all build/winmm.dll
 	bsdtar --format zip -cf Shrek2-Widescreen-Source.zip install.sh import-russian.py Makefile docs/*.md src third_party
 .PHONY: release
 
-build/check-layout.exe: src/check_layout.cpp src/plugin.cpp src/scale.hpp src/advanced.hpp src/bindings.hpp src/tutorial.hpp src/language.hpp src/display.hpp src/close.hpp src/hooks.S src/bars.inc src/menu.hpp src/poster.h src/hud.hpp src/movie.hpp | build
+build/check-layout.exe: src/check_layout.cpp src/plugin.cpp src/scale.hpp src/depth.hpp src/advanced.hpp src/bindings.hpp src/tutorial.hpp src/language.hpp src/display.hpp src/close.hpp src/hooks.S src/bars.inc src/menu.hpp src/poster.h src/hud.hpp src/movie.hpp | build
 	$(CXX32) $(FLAGS) -static -o $@ src/check_layout.cpp src/plugin.cpp src/hooks.S $(LDLIBS)
 
 test-layout: build/check-layout.exe
@@ -54,7 +54,7 @@ test-close: build/check-close.exe
 	@wine $< stall; test $$? -eq 180
 .PHONY: test-close
 
-build/check-scale.exe: src/check_scale.cpp src/plugin.cpp src/scale.hpp src/advanced.hpp src/bindings.hpp src/tutorial.hpp src/language.hpp src/display.hpp src/close.hpp src/hooks.S src/bars.inc src/menu.hpp src/poster.h src/hud.hpp src/movie.hpp | build
+build/check-scale.exe: src/check_scale.cpp src/plugin.cpp src/scale.hpp src/depth.hpp src/advanced.hpp src/bindings.hpp src/tutorial.hpp src/language.hpp src/display.hpp src/close.hpp src/hooks.S src/bars.inc src/menu.hpp src/poster.h src/hud.hpp src/movie.hpp | build
 	$(CXX32) $(FLAGS) -static -o $@ src/check_scale.cpp src/hooks.S $(LDLIBS) -ld3d9
 
 test-scale: build/check-scale.exe

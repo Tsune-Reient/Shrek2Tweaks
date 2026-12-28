@@ -16,6 +16,7 @@ D3DSURFACE_DESC output{}, large{};
 D3DVIEWPORT9 logical{};
 bool active, bound, busy;
 int percent=100, scenePercent=100;
+bool reverseDepth=true;
 constexpr int step=25, maximum=400;
 const wchar_t* multiplier(int value) {
     static constexpr const wchar_t* labels[]={L"1",L"1.25",L"1.5",L"1.75",L"2",
@@ -26,6 +27,7 @@ const wchar_t* multiplier(int value) {
 void load() {
     UINT p=GetPrivateProfileIntW(L"Video",L"RenderScale",100,settings);
     percent=(p>=100 && p<=maximum && p%step==0) ? p : 100;
+    reverseDepth=GetPrivateProfileIntW(L"Video",L"ReversedDepth",1,settings)!=0;
 }
 UINT pixels(UINT n,int value=percent) { return (n*value+50)/100; }
 // A failed caps query leaves the existing x4 ceiling and allocation fallback.
@@ -57,6 +59,7 @@ void drop(Target*& t) {
     t=nullptr;
     if(tmp) tmp->lpVtbl->Release(tmp);
 }
+#include "depth.hpp"
 void discard() {
     busy=true;
     drop(color); drop(depth); drop(intermediate);
@@ -114,6 +117,7 @@ HRESULT WINAPI getViewport(Device* d,D3DVIEWPORT9* v) {
     return D3D_OK;
 }
 HRESULT WINAPI clear(Device* d,DWORD n,const D3DRECT* rects,DWORD flags,D3DCOLOR c,float f,DWORD s) {
+    if(d==device && reversed) f=1-f;
     if(d!=device || !bound || !n || !rects) return original.Clear(d,n,rects,flags,c,f,s);
     for(DWORD i=0;i<n;++i) {
         auto r=rects[i];
@@ -140,7 +144,7 @@ bool allocate(Device* d) {
     if(output.MultiSampleType!=D3DMULTISAMPLE_NONE) return false;
     discard();
     if(FAILED(original.CreateRenderTarget(d,w,h,output.Format,D3DMULTISAMPLE_NONE,0,FALSE,&color,nullptr)) ||
-       FAILED(original.CreateDepthStencilSurface(d,w,h,ds.Format,D3DMULTISAMPLE_NONE,0,FALSE,&depth,nullptr)) ||
+       FAILED(original.CreateDepthStencilSurface(d,w,h,reversed ? depthFormat : ds.Format,D3DMULTISAMPLE_NONE,0,FALSE,&depth,nullptr)) ||
        FAILED(color->lpVtbl->GetDesc(color,&large))) return false;
     // Keep each linear reduction at or below 2:1 on both axes. At x4
     // this averages four 2x2 blocks into each output pixel.
@@ -229,8 +233,15 @@ HRESULT WINAPI reset(Device* d,D3DPRESENT_PARAMETERS* p) {
         drop(video);
         discard();
     }
-    if(d==device) presentation(p);
-    return original.Reset(d,p);
+    if(d!=device) return original.Reset(d,p);
+    presentation(p);
+    D3DDEVICE_CREATION_PARAMETERS made{};
+    Api* api=nullptr;
+    if(SUCCEEDED(original.GetCreationParameters(d,&made))) original.GetDirect3D(d,&api);
+    HRESULT hr=withDepth(api,made.AdapterOrdinal,made.DeviceType,p,[&]{ return original.Reset(d,p); });
+    if(api) api->lpVtbl->Release(api);
+    if(SUCCEEDED(hr)) startDepth(d);
+    return hr;
 }
 ULONG WINAPI release(Device* d) {
     ULONG refs=original.Release(d);
@@ -252,9 +263,11 @@ HRESULT WINAPI create(Api* api,UINT adapter,D3DDEVTYPE type,HWND win,DWORD flags
                       D3DPRESENT_PARAMETERS* p,Device** out) {
     D3DCAPS9 caps{};
     bool known=SUCCEEDED(api->lpVtbl->GetDeviceCaps(api,adapter,type,&caps));
-    if(!device) presentation(p);
-    HRESULT hr=apiOriginal.CreateDevice(api,adapter,type,win,flags,p,out);
-    if(FAILED(hr) || device) return hr;
+    auto make=[&]{ return apiOriginal.CreateDevice(api,adapter,type,win,flags,p,out); };
+    if(device) return make();
+    presentation(p);
+    HRESULT hr=withDepth(api,adapter,type,p,make);
+    if(FAILED(hr)) return hr;
     auto table=(*out)->lpVtbl;
     if(table->BeginScene!=begin) {
         original=*table;
@@ -264,11 +277,12 @@ HRESULT WINAPI create(Api* api,UINT adapter,D3DDEVTYPE type,HWND win,DWORD flags
         hooks.SetViewport=viewport; hooks.GetViewport=getViewport;
         hooks.SetRenderTarget=setTarget; hooks.GetRenderTarget=getTarget;
         hooks.SetDepthStencilSurface=setDepth; hooks.GetDepthStencilSurface=getDepth;
-        hooks.Clear=clear;
+        hooks.Clear=clear; hooks.SetTransform=setTransform; hooks.SetRenderState=setState;
         if(!writeBytes(table,&hooks,sizeof hooks)) return hr;
     }
     limits=known ? Limits{caps.MaxTextureWidth,caps.MaxTextureHeight} : Limits{};
     device=*out;
+    startDepth(device);
     log("Render scale: Direct3D 9 device active");
     return hr;
 }

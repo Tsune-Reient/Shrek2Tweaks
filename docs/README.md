@@ -1,18 +1,18 @@
-# Shrek 2 Widescreen ASI 3.9
+# Shrek 2 Widescreen ASI 4.0
 
 A 32-bit native plugin for the KnowWonder PC release of Shrek 2 (2004). Use the game's Direct3D renderer. The ASI runs at launch and keeps the original game binaries and Unreal package intact.
 
-**Direct3D 8 to Direct3D 9 translation is highly recommended.** Use the 32-bit [d3d8to9](https://github.com/crosire/d3d8to9) wrapper with the game’s Direct3D renderer. Render Scale requires this separately distributed wrapper. Other features work without it.
+**[d3d8to9](https://github.com/crosire/d3d8to9/releases) is required, including on Windows.** It is a separate download that translates the game's Direct3D 8 calls to Direct3D 9. Without it the game still starts, but the z-fighting fix and Render Scale do not work. That setup is unsupported.
 
 ## Install
 
 1. Close the game. If you previously used the file patch, copy each of the four original backups over its corresponding game file first. For example, copy `Engine.dll.s2-original` over `Engine.dll`. Do the same for `GUI.dll`, `D3DDrv.dll` and `SHGame.u`. Keep your backups.
 2. Extract **Shrek2Widescreen.asi** and **winmm.dll** beside **System/game.exe**. The included winmm.dll is ThirteenAG's [Ultimate ASI Loader v10.1.4](https://github.com/ThirteenAG/Ultimate-ASI-Loader/releases/tag/v10.1.4), Win32 build. If you already have a compatible loader that calls InitializeASI early in startup, use only the ASI. Do not overwrite another mod's winmm.dll.
-3. For d3d8to9, place its 32-bit `d3d8.dll` beside `game.exe`. Keep your existing copy if already installed. Check for an existing wrapper before replacing any DLL.
-4. On Wine or Proton, use `WINEDLLOVERRIDES="winmm,d3d8=n,b"` with the included loader and d3d8to9, or `WINEDLLOVERRIDES="winmm=n,b"` with the loader alone. In Faugus, put the setting on its own line in Launch Arguments before any existing commands. Merge with other DLL overrides if needed. Windows needs no launch setting.
+3. Download `d3d8.dll` from the [d3d8to9 releases](https://github.com/crosire/d3d8to9/releases) and place it beside `game.exe`. Keep your existing copy if already installed. Check for a different wrapper before replacing any DLL. On Windows, if it reports a missing `d3dx9_43.dll`, install Microsoft's DirectX End-User Runtimes (June 2010).
+4. On Wine or Proton, use `WINEDLLOVERRIDES="winmm,d3d8=n,b"` so that both DLLs load. In Faugus, put the setting on its own line in Launch Arguments before any existing commands. Merge with other DLL overrides if needed. Windows needs no launch setting.
 5. Launch normally. The default is borderless fullscreen at the desktop resolution. In all three modes, use **Options → Video → Resolution → Apply Changes → Keep Settings**. Use **Back** or **Escape** to leave Options.
 
-After updating the ASI, fully quit and relaunch the game. Check the newest launch block in `System/Shrek2Widescreen.log` for `Shrek2Widescreen ASI 3.9`.
+After updating the ASI, fully quit and relaunch the game. Check the newest launch block in `System/Shrek2Widescreen.log` for `Shrek2Widescreen ASI 4.0`.
 
 The plugin accepts different `game.exe` builds but still checks `Core.dll`, `Engine.dll`, `GUI.dll`, `D3DDrv.dll` and `SHGame.u`. A different language executable must use compatible engine files and imports. For the separate Russian retail build, import its assets as described below instead of replacing the engine. Check `System/Shrek2Widescreen.log` for activation or a mismatch.
 
@@ -26,7 +26,7 @@ The first Prison Steed ladder also gets [Master_64’s endpoint correction](http
 
 Close the game. From this project folder run `./install.sh`. For a downloaded release, extract it to a separate folder and run `bash install.sh` there. The default target is the local English Faugus installation. To choose another copy, run `bash install.sh "/path/to/Shrek 2/System"`.
 
-The updater uses the ASI next to the script, then the runtime ZIP, then the local build, in that order. Use releases you trust. It checks SHGame.u, skips identical updates, backs up the old ASI in `Shrek 2/Widescreen backups` and verifies the replacement. It leaves the loader, wrapper, settings and saves alone. To roll back, close the game and copy the saved backup to `System/Shrek2Widescreen.asi`.
+The updater uses the ASI next to the script, then the runtime ZIP, then the local build, in that order. Use releases you trust. It checks SHGame.u and that d3d8to9 is present, skips identical updates, backs up the old ASI in `Shrek 2/Widescreen backups` and verifies the replacement. It leaves the loader, wrapper, settings and saves alone. To roll back, close the game and copy the saved backup to `System/Shrek2Widescreen.asi`.
 
 ## Russian text and voices
 
@@ -141,7 +141,8 @@ The change takes effect immediately and saves to `System/Shrek2Widescreen.ini`. 
 - At launch, if the saved resolution is no longer available, the plugin selects the highest available display resolution and saves it after a successful change.
 
 - Slider tracks and handles keep their border proportions above 1080p. Menu text clips to its visible control, including at 800×600. Hidden video driver labels no longer appear on the Russian options page.
-- Water and flowers use the original geometry again. The 3.3.2 adjustment exposed permanent seams. The original flicker can still occur.
+- Water and flowers use the original geometry again. The 3.3.2 adjustment exposed permanent seams. Reversed depth (below) removes flicker caused by limited depth precision. Surfaces that truly share a plane can still flicker.
+- Depth is reversed to reduce z-fighting, especially at a distance, using the best format the GPU driver offers: 32-bit float, 24-bit float, or the game's own. The improvement needs a format the driver stores as float. Surfaces that share a plane can still flicker. If you see a graphics problem, set `ReversedDepth=0` under `[Video]` in `System/Shrek2Widescreen.ini` and restart to compare. The log reports which buffer is active. See [how it works](depth.md).
 
 - The Direct3D menu checks 43 candidate sizes against the device and color depth. Software mode retains the original list. The legacy MaxResWidth clamp is skipped.
 - The perspective camera keeps the original vertical framing and expands the horizontal view. The book and menu controls remain centered. The cursor moves across the full display.

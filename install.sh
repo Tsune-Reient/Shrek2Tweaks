@@ -12,6 +12,9 @@ exe=("$system"/[Gg][Aa][Mm][Ee].[Ee][Xx][Ee])
     fail "Expected an existing installation in $system. Pass the game System directory."
 [[ $(sha256sum < "$system/SHGame.u" | cut -d' ' -f1) == ddc28e6c44acb65b362633cc6fd554438f89703d92a95cfcd2956fe948fcbf3f ]] ||
     fail 'Unsupported SHGame.u.'
+wrapper=("$system"/[Dd]3[Dd]8.[Dd][Ll][Ll])
+grep -aqF Direct3DCreate9 "${wrapper[0]}" 2>/dev/null ||
+    fail "d3d8to9 is required. Place its d3d8.dll in $system: https://github.com/crosire/d3d8to9/releases"
 if pgrep -ix 'game.exe' >/dev/null; then fail 'Close the game before updating.'; fi
 tmp=$(mktemp "$system/.widescreen.XXXXXX")
 trap 'unlink "$tmp" 2>/dev/null || true' EXIT
