@@ -141,7 +141,8 @@ The change takes effect immediately and saves to `System/Shrek2Widescreen.ini`. 
 - At launch, if the saved resolution is no longer available, the plugin selects the highest available display resolution and saves it after a successful change.
 
 - Slider tracks and handles keep their border proportions above 1080p. Menu text clips to its visible control, including at 800×600. Hidden video driver labels no longer appear on the Russian options page.
-- Water and flowers use the original geometry again. The 3.3.2 adjustment exposed permanent seams. The original flicker can still occur.
+- Water and flowers use the original geometry again. The 3.3.2 adjustment exposed permanent seams. Reversed depth (below) removes flicker caused by limited depth precision. Surfaces that truly share a plane can still flicker.
+- Depth uses a reversed 32-bit float buffer to reduce z-fighting, especially at a distance. This needs d3d8to9 and a GPU that supports `D32F_LOCKABLE`. Otherwise, or with `UseStencil=True`, the original depth buffer stays in use. The log reports which one is active. See [how it works](depth.md).
 
 - The Direct3D menu checks 43 candidate sizes against the device and color depth. Software mode retains the original list. The legacy MaxResWidth clamp is skipped.
 - The perspective camera keeps the original vertical framing and expands the horizontal view. The book and menu controls remain centered. The cursor moves across the full display.

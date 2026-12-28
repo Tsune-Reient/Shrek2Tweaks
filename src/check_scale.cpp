@@ -532,6 +532,70 @@ static void checkWorld() {
     assert(pos[2]==258.500030517578125f);
 }
 
+// Draw green, then red. Return whether red covers the center pixel.
+static int redWins(scale::Device* d,float green,float red,float depthBias=0,DWORD compare=D3DCMP_LESSEQUAL,bool perspective=true) {
+    auto v=d->lpVtbl;
+    D3DMATRIX p{};
+    for(int i=0;i<4;++i) p.m[i][i]=1;
+    if(perspective) {
+        p.m[2][2]=65536.f/65535; p.m[3][2]=-65536.f/65535; // UE2: near 1, far 65536
+        p.m[2][3]=1; p.m[3][3]=0;
+    }
+    CHECK(v->BeginScene(d));
+    CHECK(v->Clear(d,0,nullptr,D3DCLEAR_TARGET|D3DCLEAR_ZBUFFER,0xff0000ff,1,0));
+    CHECK(v->SetTransform(d,D3DTS_PROJECTION,&p));
+    CHECK(v->SetRenderState(d,D3DRS_LIGHTING,FALSE));
+    CHECK(v->SetRenderState(d,D3DRS_CULLMODE,D3DCULL_NONE));
+    CHECK(v->SetFVF(d,D3DFVF_XYZ|D3DFVF_DIFFUSE));
+    struct Vertex {float x,y,z; DWORD color;};
+    auto quad=[&](float z,DWORD color) {
+        float e=perspective ? z:1;
+        Vertex q[]={{-e,-e,z,color},{-e,e,z,color},{e,-e,z,color},{e,e,z,color}};
+        return v->DrawPrimitiveUP(d,D3DPT_TRIANGLESTRIP,2,q,sizeof *q);
+    };
+    CHECK(quad(green,0xff00ff00));
+    CHECK(v->SetRenderState(d,D3DRS_ZFUNC,compare));
+    DWORD bits;
+    std::memcpy(&bits,&depthBias,sizeof bits);
+    CHECK(v->SetRenderState(d,D3DRS_DEPTHBIAS,bits));
+    CHECK(quad(red,0xffff0000));
+    CHECK(v->SetRenderState(d,D3DRS_DEPTHBIAS,0));
+    CHECK(v->SetRenderState(d,D3DRS_ZFUNC,D3DCMP_LESSEQUAL));
+    CHECK(v->EndScene(d));
+    scale::Target *bb=nullptr,*read=nullptr;
+    CHECK(v->GetBackBuffer(d,0,0,D3DBACKBUFFER_TYPE_MONO,&bb));
+    D3DSURFACE_DESC desc;
+    CHECK(bb->lpVtbl->GetDesc(bb,&desc));
+    CHECK(v->CreateOffscreenPlainSurface(d,desc.Width,desc.Height,desc.Format,D3DPOOL_SYSTEMMEM,&read,nullptr));
+    CHECK(v->GetRenderTargetData(d,bb,read));
+    D3DLOCKED_RECT data{};
+    CHECK(read->lpVtbl->LockRect(read,&data,nullptr,D3DLOCK_READONLY));
+    DWORD pixel=*reinterpret_cast<DWORD*>(static_cast<Byte*>(data.pBits)+desc.Height/2*data.Pitch+desc.Width/2*4)&0xffffff;
+    CHECK(read->lpVtbl->UnlockRect(read));
+    scale::drop(read); scale::drop(bb);
+    assert(pixel==0xff0000 || pixel==0xff00); // neither quad may be clipped
+    return pixel==0xff0000;
+}
+static void checkDepth(scale::Device* d) {
+    assert(!redWins(d,1000,1010) && redWins(d,1010,1000));
+    assert(redWins(d,1000,1010,0,D3DCMP_GREATER) && !redWins(d,1010,1000,0,D3DCMP_GREATEREQUAL));
+    // One ZBIAS step moves a decal by about one unit at 1000.
+    assert(redWins(d,1000,1000.5f,-1.f/((1<<20)-1)) && !redWins(d,1000,1002,-1.f/((1<<20)-1)));
+    assert(redWins(d,1,0,0,D3DCMP_LESSEQUAL,false) && !redWins(d,0,1,0,D3DCMP_LESSEQUAL,false));
+    assert(redWins(d,1,1,0,D3DCMP_EQUAL,false));
+    int wrong=0;
+    for(float z=2000;z<62000;z+=1500) wrong+=redWins(d,z,z+.25f);
+    printf("Depth: %s, %d of 40 surfaces 0.25 units apart sort wrongly\n",scale::reversed?"reversed float":"native",wrong);
+    if(scale::reversed) {
+        assert(!wrong);
+        scale::Target* z=nullptr;
+        D3DSURFACE_DESC desc{};
+        assert(SUCCEEDED(d->lpVtbl->GetDepthStencilSurface(d,&z)) && SUCCEEDED(z->lpVtbl->GetDesc(z,&desc)));
+        assert(desc.Format==D3DFMT_D24X8); // what the D3D8 wrapper sees
+        scale::drop(z);
+    }
+}
+
 int main() {
     HWND window=CreateWindowA("STATIC","Scale test",WS_OVERLAPPEDWINDOW,0,0,640,480,
                               nullptr,nullptr,GetModuleHandleA(nullptr),nullptr);
@@ -555,6 +619,19 @@ int main() {
     D3DCAPS9 caps{};
     CHECK(api->lpVtbl->GetDeviceCaps(api,0,D3DDEVTYPE_HAL,&caps));
     assert(scale::limits.width==caps.MaxTextureWidth && scale::limits.height==caps.MaxTextureHeight);
+    checkDepth(d);
+    // Stencil keeps the native buffer. Reset must switch cleanly both ways.
+    p.AutoDepthStencilFormat=D3DFMT_D24S8;
+    CHECK(v->Reset(d,&p));
+    assert(!scale::reversed && p.AutoDepthStencilFormat==D3DFMT_D24S8);
+    checkDepth(d);
+    p.AutoDepthStencilFormat=D3DFMT_D16;
+    CHECK(v->Reset(d,&p));
+    assert(p.AutoDepthStencilFormat==D3DFMT_D16);
+    scale::percent=200;
+    checkDepth(d);
+    scale::percent=100;
+    checkDepth(d);
     checkWorld();
     checkMenu();
     FontRow rows[3]{};
