@@ -2,6 +2,7 @@
 namespace bindings {
 using Text=const wchar_t*;
 constexpr Text skip=L"BypassCutscene | StopMoviePlayback", potion=L"LoadPotionSelectMenu";
+constexpr Text stopMovie=L"StopMoviePlayback";
 
 // Change only intact stock pairs. A potion key moved by a previous version
 // stays on that key, but no longer doubles as a movie/cutscene command.
@@ -61,11 +62,10 @@ int __fastcall handle(Byte* input,void*,void* out,int key,int action,float delta
     int result=process(input,out,key,action,delta);
     if(action!=1 || (key!=VK_SPACE && key!=VK_ESCAPE) || !_wcsicmp(command(input,key),L"EscHandler"))
         return result;
-    // ExecInputCommands dispatches to the viewport only for a press. The
-    // private SHGame image disables StopMoviePlayback's potion fallback.
+    // Movie playback is independent of the scripted camera.
     auto& current=*reinterpret_cast<int*>(input+0xeac);
     current=action;
-    exec(input,skip,out);
+    exec(input,camera::cinematic() ? skip : stopMovie,out);
     current=0;
     return 1;
 }

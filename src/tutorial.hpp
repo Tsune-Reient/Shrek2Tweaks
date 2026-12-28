@@ -50,16 +50,11 @@ Text manualCamera(Text section,Text id,Text package,Text lang,int optional) {
 bool skipBook() {
     if(skip[1] || !findObject) return false;
     auto find=[](Text path){ return static_cast<Byte*>(findObject(nullptr,nullptr,path,0)); };
-    auto sceneClass=find(L"KWGame.KWCutScene");
-    if(!sceneClass) return false;
-    // Core's execDefaultVariable uses UClass::Defaults.Data and UProperty::Offset.
-    auto defaults=*reinterpret_cast<Byte**>(sceneClass+1260);
+    auto scene=camera::activeScene();
+    if(!scene) return false;
     auto offset=[](Byte* property){ return *reinterpret_cast<int*>(property+76); };
-    auto last=find(L"KWGame.KWCutScene.LastTriggeredCutscene");
-    if(!defaults || !last) return false;
-    auto scene=*reinterpret_cast<Byte**>(defaults+offset(last));
     auto file=find(L"KWGame.KWCutScene.ScriptFileName");
-    if(!scene || !file) return false;
+    if(!file) return false;
     auto& name=*reinterpret_cast<FStringView*>(scene+offset(file));
     if(!name.size || _wcsicmp(name.data,L"GameMenu")) return false;
 
@@ -112,8 +107,8 @@ bool skippable(Text package) {
     return false;
 }
 
-// Turns started after ForceFinish can block the remaining cues and OnExit.
-void finishSkippedTurn() {
+// Repair only the affected forced action; leave cues and OnExit to the game.
+void repairSkippedAction() {
     auto scene=camera::activeScene();
     if(!scene) return;
     auto find=[](Text path){ return static_cast<Byte*>(findObject(nullptr,nullptr,path,0)); };
@@ -123,7 +118,8 @@ void finishSkippedTurn() {
     auto& name=*reinterpret_cast<FStringView*>(scene+offset(file));
     if(!name.size) return;
     bool ambush=!_wcsicmp(name.data,L"PIBAmbushIntro");
-    if(!ambush && _wcsicmp(name.data,L"FGM_Donkey_DeadlyGas")) return;
+    bool mongo=!_wcsicmp(name.data,L"PrisShrek_MongoIntro");
+    if(!ambush && !mongo && _wcsicmp(name.data,L"FGM_Donkey_DeadlyGas")) return;
 
     static auto controllers=find(L"KWGame.KWCutScene.CutControllers");
     static auto type=find(L"KWGame.KWCutControllerII");
@@ -142,8 +138,22 @@ void finishSkippedTurn() {
     if(tracks.size<=slot) return;
     auto track=tracks.data[slot];
     if(!track || *reinterpret_cast<Byte**>(track+36)!=type ||
-       !(*reinterpret_cast<DWORD*>(track+offset(force)) & *reinterpret_cast<DWORD*>(force+112)) ||
-       *reinterpret_cast<int*>(track+offset(index))!=(ambush?3:10)) return;
+       !(*reinterpret_cast<DWORD*>(track+offset(force)) & *reinterpret_cast<DWORD*>(force+112))) return;
+    int line=*reinterpret_cast<int*>(track+offset(index));
+    if(mongo) {
+        // ForceFinish skips the landing delay after Teleport. RunTo starts
+        // with the prison's fall origin, over 1,000 units below the courtyard.
+        if(line<7 || line>11) return;
+        static auto pawn=find(L"Engine.Controller.Pawn");
+        static auto origin=find(L"ShGame.ShHeroPawn.FallOrginLocation");
+        static auto shrek=find(L"ShGame.ShrekHuman");
+        if(!pawn || !origin || !shrek) return;
+        auto hero=*reinterpret_cast<Byte**>(track+offset(pawn));
+        if(hero && *reinterpret_cast<Byte**>(hero+36)==shrek)
+            reinterpret_cast<Position*>(hero+offset(origin))->z=reinterpret_cast<Position*>(hero+336)->z;
+        return;
+    }
+    if(line!=(ambush?3:10)) return;
     auto action=*reinterpret_cast<Byte**>(track+offset(current));
     if(!action || *reinterpret_cast<Byte**>(action+36)!=(ambush?face:turn)) return;
     // TurnTo.OnTick would overwrite bFinished before Scripting reads it.

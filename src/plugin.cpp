@@ -777,13 +777,14 @@ stairs(Byte* self,void*,Byte* pawn,Position before,float dt) {
 
 #include "camera.hpp"
 namespace pad { void tick(float); }
-namespace tutorial { void finishSkippedTurn(); }
+namespace tutorial { void repairSkippedAction(); }
 
 void __fastcall tickWorld(Byte* level,LevelTick* table,float elapsed) {
     static Byte* lastInfo;
     auto actors=*reinterpret_cast<Byte***>(level+48);
     if(actors[0]!=lastInfo) {
         lastInfo=actors[0];
+        camera::pending=true;
         fixLadder(actors,*reinterpret_cast<int*>(level+52));
     }
     // OnGameMinimize pauses even the front end. OnGameMaximize skips
@@ -801,7 +802,7 @@ void __fastcall tickWorld(Byte* level,LevelTick* table,float elapsed) {
     pad::tick(elapsed);
     dialogue::elapsed=elapsed;
     table[0x74/4](level,2,elapsed);
-    if(findObject) tutorial::finishSkippedTurn();
+    if(findObject) tutorial::repairSkippedAction();
     camera::afterTick(display::viewportPtr);
 }
 
@@ -1140,6 +1141,9 @@ drawTab(Byte* panel,Byte* canvas) {
 }
 extern "C" int __attribute__((force_align_arg_pointer))
 hudInput(Byte* controller,Byte* key,Byte* action,float* delta=nullptr) {
+    // WinDrv also sends Joy1..16 (POV 212..215). NativeKeyEvent treats
+    // POV right as Cancel, popping even the root page behind padMenu.
+    if(pad::connected && *key>=200 && *key<=215) return 1;
     // The absolute cursor is handled in WinDrv. Scale relative axes by the same ratios.
     if(*key==228 || *key==229) {
         if(delta && display::menuVisible && display::viewportPtr)

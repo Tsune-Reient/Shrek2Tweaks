@@ -88,6 +88,15 @@ static void checkMenu() {
     void* stack[]={slider};
     *reinterpret_cast<void***>(controller+0x50)=stack;
     alignas(4) Byte input[0x2b0+256*sizeof(FStringView)]{};
+    for(Byte code:{213,215}) {
+        assert(!hudInput(controller,&code,&press));
+        pad::connected=true;
+        Byte repeat=5;
+        assert(hudInput(controller,&code,&press) && hudInput(controller,&code,&repeat) && hudInput(controller,&code,&up));
+        Byte arrow=code==213 ? VK_RIGHT : VK_LEFT;
+        assert(!hudInput(controller,&arrow,&press));
+        pad::connected=false;
+    }
     *reinterpret_cast<Byte**>(vp+0x70)=input;
     display::viewportPtr=vp;
     for(Byte code:{VK_CONTROL,'P'+0}) {

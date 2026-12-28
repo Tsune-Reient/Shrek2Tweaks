@@ -68,6 +68,7 @@ Open **Game → Advanced → Gamepad** to assign gameplay actions to buttons ind
 | Action | XInput | DualShock 4 / DualSense |
 | --- | --- | --- |
 | Accept / Cancel | A / B | Cross / Circle |
+| Skip cutscene or movie | A or Start | Cross or Options |
 | Jump | A or LT | Cross or L2 |
 | Attack | X, B or RT | Square, Circle or R2 |
 | Pause | Start | Options |
@@ -76,7 +77,7 @@ Open **Game → Advanced → Gamepad** to assign gameplay actions to buttons ind
 | Cycle potions or settings tabs | LB / RB | L1 / R1 |
 | Drive Thru help / cancel / buy | Y / B / X | Triangle / Circle / Square |
 
-Navigate menus with the D-pad or left stick. Menu controls stay fixed when gameplay buttons change. Quick quit sends the normal close request and **does not save progress**. PlayStation labels require the original Sony HID device to be visible to the game. A virtual Xbox-only device uses Xbox labels.
+Navigate menus with the D-pad or left stick. Left and right move between controls without closing the book. Menu controls stay fixed when gameplay buttons change. Quick quit sends the normal close request and **does not save progress**. PlayStation labels require the original Sony HID device to be visible to the game. A virtual Xbox-only device uses Xbox labels.
 
 ## Advanced video
 
@@ -136,7 +137,8 @@ The change takes effect immediately and saves to `System/Shrek2Widescreen.ini`. 
 
 ## What changes
 
-- Escape or Space can skip the bonus introduction, Puss encounter and other previously locked gameplay cutscenes through the game's own skip handler. The menu and credits keep their separate controls.
+- Escape or Space can skip the bonus introduction, Puss encounter and other previously locked gameplay cutscenes through the game's own skip handler. Jumping with Space leaves spoken gameplay hints playing. The menu and credits keep their separate controls.
+- Skipping the Prison Break finale no longer counts Shrek's teleport as a fall. Loading older checkpoints, including The Final Battle, restores the normal gameplay view without rewriting the save.
 - Wanted poster artwork scales with screen height. The pause book uses a fixed viewing angle independent of gameplay zoom.
 - At launch, if the saved resolution is no longer available, the plugin selects the highest available display resolution and saves it after a successful change.
 

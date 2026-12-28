@@ -170,6 +170,8 @@ bool genericLook(Stick look) {
 bool looking;
 void gameplay(Byte* input,void* out,float dt,const XINPUT_GAMEPAD& p) {
     WORD bits=mask(p);
+    constexpr WORD skipButtons=XINPUT_GAMEPAD_A|XINPUT_GAMEPAD_START;
+    WORD skipPressed=bits&~previous&skipButtons;
     unsigned down=actions(bits),pressed=down&~actions(previous);
     previous=bits;
     auto& action=*reinterpret_cast<int*>(input+0xeac);
@@ -178,6 +180,18 @@ void gameplay(Byte* input,void* out,float dt,const XINPUT_GAMEPAD& p) {
         action=event; delta=amount;
         bindings::exec(input,command,out);
     };
+    if(skipPressed) {
+        // Skip is physical, independent of gameplay remaps. Consume the press
+        // through the handoff so it cannot jump or pause on the first frame.
+        bool book=tutorial::skipBook();
+        if(book || camera::cinematic()) {
+            pressed&=actions(bits&~skipPressed);
+            if(!book) send(bindings::skip,1);
+        } else if(!(pressed&(1u<<Pause))) {
+            // EscHandler already stops movies. Never bypass a spoken hint.
+            send(bindings::stopMovie,1);
+        }
+    }
     for(int i=Jump;i<=Pause;i++) {
         unsigned bit=1u<<i;
         if(pressed&bit) send(commands[i],1);

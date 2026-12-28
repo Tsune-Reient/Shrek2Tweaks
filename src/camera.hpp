@@ -6,11 +6,12 @@ namespace camera {
 constexpr bool stale(float angle,float desired,float normal,bool inScene,bool zooming) {
     return !inScene && !zooming && angle==desired && angle!=normal;
 }
+static_assert(stale(80,80,85,false,false) && stale(65,65,85,false,false));
 static_assert(stale(73,73,85,false,false) && !stale(73,73,85,true,false));
 static_assert(!stale(73,85,85,false,false) && !stale(73,73,85,false,true));
 
-// Only arm recovery for KWGame's two cinematic writers, not an arbitrary
-// steady player FOV. Tick starts with CurTime += dt; Finish ends in Destroy().
+// A saved FOVController can resume writing for several seconds after load.
+// Tick starts with CurTime += dt; Finish ends in Destroy().
 Rand addTime,destroy;
 bool pending;
 
@@ -41,43 +42,59 @@ Byte* activeScene() {
     static auto cls=find(L"KWGame.KWCutScene");
     static auto last=find(L"KWGame.KWCutScene.LastTriggeredCutscene");
     static auto active=find(L"KWGame.KWCutScene.bInCutScene");
-    if(!cls || !last || !active) return nullptr;
+    static auto level=find(L"Engine.Actor.Level");
+    if(!cls || !last || !active || !level || !display::viewportPtr) return nullptr;
     auto defaults=*reinterpret_cast<Byte**>(cls+1260);
     if(!defaults) return nullptr;
     auto scene=*reinterpret_cast<Byte**>(defaults+*reinterpret_cast<int*>(last+76));
-    return scene && (*reinterpret_cast<DWORD*>(scene+*reinterpret_cast<int*>(active+76)) &
-                     *reinterpret_cast<DWORD*>(active+112)) ? scene : nullptr;
+    // LastTriggeredCutscene can retain the running front-end book after loading a save.
+    auto player=*reinterpret_cast<Byte**>(display::viewportPtr+0x34);
+    auto world=[&](Byte* actor){ return *reinterpret_cast<Byte**>(actor+*reinterpret_cast<int*>(level+76)); };
+    if(!scene || !player || world(scene)!=world(player)) return nullptr;
+    return (*reinterpret_cast<DWORD*>(scene+*reinterpret_cast<int*>(active+76)) &
+            *reinterpret_cast<DWORD*>(active+112)) ? scene : nullptr;
+}
+// Gameplay hints also run as KWCutScene, but don't possess the camera.
+bool cinematic() {
+    auto scene=findObject ? activeScene() : nullptr;
+    if(!scene) return false;
+    static auto field=static_cast<Byte*>(findObject(nullptr,nullptr,L"KWGame.KWCutScene.CameraToBeControlled",0));
+    return field && *reinterpret_cast<void**>(scene+*reinterpret_cast<int*>(field+76));
 }
 void afterTick(Byte* viewport) {
-    if(!pending) return;
-    pending=false;
-    if(!viewport) return;
+    if(!viewport || !findObject) return;
     auto player=*reinterpret_cast<Byte**>(viewport+0x34);
-    if(!player) return;
     auto find=[](const wchar_t* name){ return static_cast<Byte*>(findObject(nullptr,nullptr,name,0)); };
     auto offset=[](Byte* field){ return *reinterpret_cast<int*>(field+76); };
     auto flag=[&](Byte* object,Byte* field){
         return *reinterpret_cast<DWORD*>(object+offset(field)) & *reinterpret_cast<DWORD*>(field+112);
     };
     static auto pawn=find(L"Engine.Controller.Pawn");
+    // A save can restore DesiredFOV again when the same controller switches
+    // from a temporary pawn to the saved hero (e.g. Shrek to Donkey).
+    static Byte *lastPlayer, *lastHero;
+    auto hero=player && pawn ? *reinterpret_cast<Byte**>(player+offset(pawn)) : nullptr;
+    if(player!=lastPlayer || hero!=lastHero) {
+        lastPlayer=player;
+        lastHero=hero;
+        pending=true;
+    }
+    if(!hero || !pending) return;
     static auto normalField=find(L"Engine.PlayerController.DefaultFOV");
     static auto desiredField=find(L"Engine.PlayerController.DesiredFOV");
     static auto zoom=find(L"Engine.PlayerController.bZooming");
     static auto stasis=find(L"Engine.Actor.bStasis");
-    if(!pawn || !normalField || !desiredField || !zoom || !stasis ||
-       !*reinterpret_cast<void**>(player+offset(pawn))) return;
+    if(!normalField || !desiredField || !zoom || !stasis) return;
     auto& angle=*reinterpret_cast<float*>(player+0x3fc);
     float normal=*reinterpret_cast<float*>(player+offset(normalField));
-    if(angle==normal || flag(player,stasis)) return;
+    if(flag(player,stasis)) return;
 
     // Non-player-controlled shots can retain the pawn. Consult the live
     // KWCutScene instance, not a cached actor from the previous map.
     auto& desired=*reinterpret_cast<float*>(player+offset(desiredField));
-    if(activeScene()) {
-        // Finish can run before the last cue. Recheck on the handoff to play.
-        pending=true;
-        return;
-    }
-    if(stale(angle,desired,normal,false,flag(player,zoom))) angle=desired=normal;
+    bool scene=activeScene()!=nullptr, zooming=flag(player,zoom);
+    // AdjustView may still be converging on the saved DesiredFOV.
+    pending=scene || (!zooming && angle!=desired && desired!=normal);
+    if(stale(angle,desired,normal,scene,zooming)) angle=desired=normal;
 }
 }

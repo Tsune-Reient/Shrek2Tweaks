@@ -2,7 +2,51 @@
 
 ## Current status
 
-### 4.0 — 2026-12-28, reversed depth, not deployed
+### 4.0 — 2026-12-29, save loads, cutscene skips and controller input
+
+**Current ASI SHA-256:** `8808734b3691fa0e30169051e0df0582f10659cf1acf0c10abf06cdc893cc66f`. The build, runtime ZIP member and both Faugus `System/Shrek2Widescreen.asi` files match. The banner alone cannot distinguish the 4.0 builds. Earlier deployment headings below describe those builds at the time, not the current installation.
+
+| Installation | Observed status |
+| --- | --- |
+| `Shrek 2` | Supported KnowWonder base. Latest log block reports Russian text and voice, gamepad initialization, the private menu, GUI, reversed depth and 3840×2160 rendering at 1920×1080 output. |
+| `Shrek 2 RU` | ASI present, **not active**. The latest block ends with `Unsupported files. Restore original KnowWonder game files.` Earlier success lines in the same file are not evidence of this launch. This is a startup rejection, not a Russian button mapping problem. |
+
+**Compatibility decision:** additional EXE/DLL ports were cancelled. Do not remove the validation in `start()` or apply the supported offsets to another build. The two local executables have the same SHA-256 (`4900aa131cf35d4951943f2d6ee831841745af8e5d657ffdcfd7fb012cbaa2ef`), despite `game.exe` vs `Game.exe`. The Russian `Core.dll`, `Engine.dll`, `GUI.dll`, `D3DDrv.dll` and `SHGame.u` all differ; `Core.dll` already fails the first check. `WinDrv.dll`, `KWGame.dll` and `KWGame.u` differ too. Equal DLL sizes do not imply matching code: 1,934,428 bytes differ in the compared Engine `.text` section. Russian `SHGame.u` is 3,333,691 bytes versus 3,109,886; the menu rebuild uses fixed offsets and compact references.
+
+For Russian on the supported build use the [asset importer](README.md#russian-text-and-voices). The separate retail copy uses `Language=Rus`, `.Rus` localization files and `AllDialog.Rus_uax`; the tested base uses `Language=int` with the Russian pack selected. Other official or fan translations can use the documented `Languages/<name>` format if their assets and IDs are compatible. No universal translation or native Russian binary support was implemented. The updater also checks the base `SHGame.u` before replacing an ASI.
+
+#### Save travel and camera ownership
+
+- `KWGame.KWCutScene.LastTriggeredCutscene` lives on the class defaults. The front-end `GameMenu` scene can remain flagged `bInCutScene` with a camera after travel. Loading Save3 from the book reproduced both A and Start dispatching `BypassCutscene | StopMoviePlayback` in gameplay. The scene and player had **different `Engine.Actor.Level` pointers**. `camera::activeScene()` now checks the viewport player's level before accepting the scene. The book shortcut uses that same check. Direct map tests alone missed this regression.
+- Old Hunt Save0 restored `FOVAngle/DesiredFOV/DefaultFOV = 80/80/85` without a cinematic write. The same `DonkeyController3` first possessed `Shrek1`, then `Donkey1`, restoring 80 again. `tickWorld` arms recovery on world entry; `camera::afterTick` also tracks controller **and pawn** changes. Wait for possession and stasis to clear. Defer active scenes and unfinished interpolation; leave zoom alone. Restore both settled fields to the player's default, not a hard-coded gameplay angle.
+- Final Battle Save2 contains `FOVController239`. `FinalBattle_FGMPreBattle` ends its camera sequence with a five-second move toward 65 and saves on exit. The restored controller continued writing after load. Keep tracking `FOVController.Tick` and `Finish` (`GNatives[0xB8]` and `[0x117]`) in addition to the handoff checks. Post-tick samples showed 85/85/85 on both saves. The pause book is separate: `UCanvas::execDrawActor` defaults to the player angle at `+0x3FC`; the private `SHMenuBook.PerformDraw` supplies 85 explicitly. Gameplay and pause framing were inspected on Save2.
+
+#### Cutscenes and spoken hints
+
+- `PrisShrek_MongoIntro` has two teleports on Shrek's track. With forced playback, action 11 (`RunTo MongoIntro_ShrekLoc2`) could land with a stale fall origin. The log reported `TakeFallingDamage = 1280.22` or `1403.22` and health reached zero even though `SceneEnded` and `EndLevel` still ran. `tutorial::repairSkippedAction` rebases only the Z of `ShGame.ShHeroPawn.FallOrginLocation` (stock spelling), only for forced `ShrekHuman` track 2, actions 7–11. No health write or global damage change. Direct `9_Prison_Shrek` → `causeevent cut_prisshrek_mongointro` → early Space produced 100 HP through handoff, the stock `SHREK TRIGGER ENDLEVEL`, then `Mongo0` at 100 HP in `10_Castle_Siege`. The preceding `PrisShrek_EscapePart3` skip also reached `SceneEnded`. The boss Face and gas TurnTo repairs remain in the renamed handler.
+- `KWCutScene` also runs gameplay speech. `Swamp_Briar1` and `Swamp_Lever` had `ForcingFinish` during `WaitForSay`; the latter uses `LockCamTo` but does not possess a camera. `camera::cinematic()` requires `CameraToBeControlled` on the active scene. Space still executes its gameplay binding; the extra bypass is sent only for a cinematic. Movie stop is independent. Replay showed a jump with subtitles, both hints ending without forced completion, Escape opening pause, and `NewSwampIntro` and `Swamp_Clover2` still accepting skips. Sound was disabled; this verifies script completion, not audible playback.
+
+#### Gamepad and menu dispatch
+
+- WinDrv DirectInput sends Joy1–16 as 200–215, including POV up/right/down/left as 212/213/214/215. `UGUIController::NativeKeyEvent` maps 213 like Joy2 (Cancel). Replaying both native POV and plugin input emptied the root book; plugin input alone did not. `hudInput` consumes the legacy button events while `pad::connected`; mouse, keyboard, native controls without a connected pad and plugin navigation remain separate. Repeated left/right kept both main and pause pages populated; Options opened and Cancel resumed play. `check_scale.cpp` covers press, repeat, release and keyboard arrows.
+- Physical A/Start (Cross/Options) use press edges independent of gameplay remaps. During the opening book, finish the guarded waits; during a cinematic, bypass once without also dispatching the mapped gameplay action. Otherwise retain Jump and `EscHandler` with the default bindings. The GUI stack still owns Accept/Cancel. Movie skip was exercised through `SH2_Preamble` into the book. The final level-ownership fix was replayed from `Book_FrontEnd` through Save0 and Save3: both book skips worked, Donkey and Shrek jumped, Start paused and Save3 resumed. A forced the Swamp intro and Start forced the prison intro.
+
+**Verification boundary:** `make test`, `make test-scale`, `make release` and `unzip -tq` on both archives passed for the final code. Runtime evidence spans successive fixes, not a full campaign rerun on the final hash. Tests used disposable Wine prefixes, copied saves, headless Gamescope at 1280×720 and `-nosound`. Diagnostic builds replayed controller reports and logged dispatch; native POV was injected through `CauseInputEvent`. No replay code is shipped. Physical controllers, native Windows, every skip timing, audible speech and arbitrary translation packs remain unverified. For regressions, test the full book → load → play path, not just `HP-Test.unr?load=N`. Never test against the only copy of a save.
+
+#### IDA handoff
+
+Search regular comments for `[Shrek2 2026-12-29]` under `analysis/`. Addresses are preferred stock VAs, not offsets in the Russian build. The comments describe ASI behavior; the databases contain the original game code.
+
+| Database | Anchors |
+| --- | --- |
+| `Engine.dll.i64` | World tick `10422FF2`, canvas `103F8560` / `103F8340`, input `10656198`, pause `10439A50` |
+| `Core.dll.i64` | Script localization `1013F990`, VM table `1021B790` |
+| `WinDrv.dll.i64` | DirectInput `11105ED0`, event dispatch `11105B10` |
+| `GUI.dll.i64` | Native key handling `10018A80`, pre-render navigation `100181C5` |
+| `game.exe.i64` | Archive open `10907488`, size probe `10907D75` |
+| `D3DDrv.dll.i64` | SetRes `10078094` |
+
+### 4.0 — 2026-12-28, reversed depth (initial build)
 
 `src/depth.hpp` reduces z-fighting with a reversed 32-bit float depth buffer. [How it works](depth.md). Stock depth is D24X8 (`D3DDrv` `100168D9`) with near 1 and far 65536 (`Core` `101CBF78`/`101CBF7C`).
 
