@@ -1,0 +1,62 @@
+CXX32 ?= i686-w64-mingw32-g++
+FLAGS = -std=c++17 -Wall -Wextra -O2
+all: build/Shrek2Widescreen.asi
+
+build/Shrek2Widescreen.asi build/check-layout.exe build/check-scale.exe: src/saves.hpp src/art.hpp src/dialogue.hpp src/english_only.inc src/gamepad.hpp src/camera.hpp
+
+build:
+	mkdir -p build
+
+build/ink.ttf: src/ink.py | build
+	python3 $< $@
+
+build/Shrek2Widescreen.asi build/check-layout.exe build/check-scale.exe: build/ink.ttf
+LDLIBS = -lbcrypt -lshell32 -lgdi32
+
+build/Shrek2Widescreen.asi: src/plugin.cpp src/scale.hpp src/advanced.hpp src/bindings.hpp src/tutorial.hpp src/language.hpp src/display.hpp src/close.hpp src/hooks.S src/bars.inc src/menu.hpp src/poster.h src/hud.hpp src/movie.hpp | build
+	$(CXX32) $(FLAGS) -shared -static -s -Wl,--no-insert-timestamp -o $@ src/plugin.cpp src/hooks.S $(LDLIBS)
+
+build/check: src/check.cpp src/menu.hpp src/poster.h src/hud.hpp src/movie.hpp | build
+	$(CXX) $(FLAGS) -o $@ src/check.cpp
+
+test: build/check all
+	@test -n "$(SYSTEM)"
+	@build/check "$(SYSTEM)/SHGame.u" | sha256sum | grep '^1dc69756f6c730979317f2b735504ce2aba73a107fec98b28bb6a83443458f76 '
+	@llvm-readobj --coff-exports build/Shrek2Widescreen.asi | grep 'Name: InitializeASI'
+.PHONY: all test
+
+# Supply the official v10.1.4 Win32 ZIP for packaging, or use the verified
+# winmm.dll already distributed with the release.
+LOADER_ZIP ?= Ultimate-ASI-Loader.zip
+build/winmm.dll: | build
+	echo '6e3ae4d15e73f0a54f40252815e8d3353cbcdbdab942a3348a58f756b8aebf82  $(LOADER_ZIP)' | sha256sum -c -
+	bsdtar -xOf "$(LOADER_ZIP)" dinput8.dll > $@
+
+release: all build/winmm.dll
+	echo '7212baab459e5bd9b648f03afa11d29869a71d8a1578e679f7479ca0bcbd83fa  build/winmm.dll' | sha256sum -c -
+	bsdtar --format zip -cf Shrek2-Widescreen.zip install.sh import-russian.py -C docs README.md -C ../third_party Ultimate-ASI-Loader-LICENSE.txt -C ../build Shrek2Widescreen.asi winmm.dll
+	bsdtar --format zip -cf Shrek2-Widescreen-Source.zip install.sh import-russian.py Makefile docs/*.md src third_party
+.PHONY: release
+
+build/check-layout.exe: src/check_layout.cpp src/plugin.cpp src/scale.hpp src/advanced.hpp src/bindings.hpp src/tutorial.hpp src/language.hpp src/display.hpp src/close.hpp src/hooks.S src/bars.inc src/menu.hpp src/poster.h src/hud.hpp src/movie.hpp | build
+	$(CXX32) $(FLAGS) -static -o $@ src/check_layout.cpp src/plugin.cpp src/hooks.S $(LDLIBS)
+
+test-layout: build/check-layout.exe
+	wine $<
+.PHONY: test-layout
+
+build/check-close.exe: src/check_close.cpp src/close.hpp | build
+	$(CXX32) $(FLAGS) -static -o $@ $<
+
+test-close: build/check-close.exe
+	wine $<
+	@# Wine returns the low byte of ERROR_TIMEOUT (1460).
+	@wine $< stall; test $$? -eq 180
+.PHONY: test-close
+
+build/check-scale.exe: src/check_scale.cpp src/plugin.cpp src/scale.hpp src/advanced.hpp src/bindings.hpp src/tutorial.hpp src/language.hpp src/display.hpp src/close.hpp src/hooks.S src/bars.inc src/menu.hpp src/poster.h src/hud.hpp src/movie.hpp | build
+	$(CXX32) $(FLAGS) -static -o $@ src/check_scale.cpp src/hooks.S $(LDLIBS) -ld3d9
+
+test-scale: build/check-scale.exe
+	wine $<
+.PHONY: test-scale

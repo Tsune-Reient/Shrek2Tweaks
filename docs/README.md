@@ -1,0 +1,196 @@
+# Shrek 2 Widescreen ASI 3.9
+
+A 32-bit native plugin for the KnowWonder PC release of Shrek 2 (2004). Use the game's Direct3D renderer. The ASI runs at launch and keeps the original game binaries and Unreal package intact.
+
+**Direct3D 8 to Direct3D 9 translation is highly recommended.** Use the 32-bit [d3d8to9](https://github.com/crosire/d3d8to9) wrapper with the game’s Direct3D renderer. Render Scale requires this separately distributed wrapper. Other features work without it.
+
+## Install
+
+1. Close the game. If you previously used the file patch, copy each of the four original backups over its corresponding game file first. For example, copy `Engine.dll.s2-original` over `Engine.dll`. Do the same for `GUI.dll`, `D3DDrv.dll` and `SHGame.u`. Keep your backups.
+2. Extract **Shrek2Widescreen.asi** and **winmm.dll** beside **System/game.exe**. The included winmm.dll is ThirteenAG's [Ultimate ASI Loader v10.1.4](https://github.com/ThirteenAG/Ultimate-ASI-Loader/releases/tag/v10.1.4), Win32 build. If you already have a compatible loader that calls InitializeASI early in startup, use only the ASI. Do not overwrite another mod's winmm.dll.
+3. For d3d8to9, place its 32-bit `d3d8.dll` beside `game.exe`. Keep your existing copy if already installed. Check for an existing wrapper before replacing any DLL.
+4. On Wine or Proton, use `WINEDLLOVERRIDES="winmm,d3d8=n,b"` with the included loader and d3d8to9, or `WINEDLLOVERRIDES="winmm=n,b"` with the loader alone. In Faugus, put the setting on its own line in Launch Arguments before any existing commands. Merge with other DLL overrides if needed. Windows needs no launch setting.
+5. Launch normally. The default is borderless fullscreen at the desktop resolution. In all three modes, use **Options → Video → Resolution → Apply Changes → Keep Settings**. Use **Back** or **Escape** to leave Options.
+
+After updating the ASI, fully quit and relaunch the game. Check the newest launch block in `System/Shrek2Widescreen.log` for `Shrek2Widescreen ASI 3.9`.
+
+The plugin accepts different `game.exe` builds but still checks `Core.dll`, `Engine.dll`, `GUI.dll`, `D3DDrv.dll` and `SHGame.u`. A different language executable must use compatible engine files and imports. For the separate Russian retail build, import its assets as described below instead of replacing the engine. Check `System/Shrek2Widescreen.log` for activation or a mismatch.
+
+## High frame rates
+
+The game updates the world, camera and input every frame. There is no 60 Hz simulation cap or frame duplication. The ASI corrects very short animation updates, keeps the book open between page turns even when returning from Pause, times blinking and dialogue bars by elapsed seconds and normalizes the visual offset when stepping onto stairs. This does not change stair collision geometry. Blinking and dialogue bars require the stock `KWGame.u`, and stairs require the stock `KWGame.dll`.
+
+The first Prison Steed ladder also gets [Master_64’s endpoint correction](https://master-64.itch.io/shrek-2-pc-prison-steed-ladder-fix) in memory. No replacement map is needed. The fix skips already corrected endpoints. As with the original patch, do not use it for official speedruns.
+
+## Update an existing installation on Linux
+
+Close the game. From this project folder run `./install.sh`. For a downloaded release, extract it to a separate folder and run `bash install.sh` there. The default target is the local English Faugus installation. To choose another copy, run `bash install.sh "/path/to/Shrek 2/System"`.
+
+The updater uses the ASI next to the script, then the runtime ZIP, then the local build, in that order. Use releases you trust. It checks SHGame.u, skips identical updates, backs up the old ASI in `Shrek 2/Widescreen backups` and verifies the replacement. It leaves the loader, wrapper, settings and saves alone. To roll back, close the game and copy the saved backup to `System/Shrek2Widescreen.asi`.
+
+## Russian text and voices
+
+Close the game. To import from a separate Russian PC installation, run this once with Python 3 available:
+
+```sh
+bash install.sh "/path/to/Shrek 2/System" "/path/to/Shrek 2 RU"
+```
+
+Open **Options → Game → Advanced** (Настройки → Игра → Дополнительно). Set **Text Language** and **Voice Language** independently. Both default to English. Signs and translated artwork follow Text Language in the current level. Cutscene scripts change when next loaded. The next dialogue or character grunt uses your selection; a playing line is not interrupted. Russian voices no longer play English recordings for IDs missing from the Russian release.
+
+The importer creates `System/Languages/Russian`. The installer moves a previous `System/Russian` pack there without rebuilding it. For manual upgrades, move the folder yourself. Rerun the import command with the Russian game directory to add `Help/Logo.bmp` and `Help/SafeLogo.bmp`. These startup and safe-mode images follow **Text Language** when next opened. Save slots display the current language's chapter title without rewriting saves. Neither ZIP includes game assets.
+
+To port another edition, use a separate `System/Languages/<name>` folder. The folder name is the language name in the selectors and the `[Language]` section of `Shrek2Widescreen.ini`. Follow the Russian pack layout: `pack-v1` marker, `Text` with UTF-16LE `HpMenu.int`, `HpDialog.int`, `BumpDialog.int` and `SAPFont.int`, `Voice/AllDialog.uax` with compatible English object IDs, and optional `Help`, localized textures and voice cutscenes. Keep the same chapter keys. Built-in plugin labels are English outside Russian. Move a pack outside `Languages` with the game closed to disable it.
+
+Existing Russian packs need no reimport. The plugin skips the 78 English-only IDs even in older packs. New imports use the original Russian speech package.
+
+**Game → Advanced → Font** (Игра → Дополнительно → Шрифт) changes immediately. **Automatic** uses original lettering for English and the Russian edition's Tahoma Bold for Russian. **Russian** selects Tahoma Bold regardless of language. Russian text with either of these choices uses the Russian loading and saving artwork. **Original** uses the game's English lettering and a hand-drawn Cyrillic companion, with a heavier weight for menus only. No system font installation is needed.
+
+## Presets and advanced settings
+
+Back up `Documents/Shrek 2/game.ini` and `User.ini` before first use. Newly generated profiles start on High. The plugin preserves non-stock entries on existing profiles. Original System templates and save files are left alone by the ASI.
+
+- **Video → Advanced** combines Display Mode, HUD Position, Render Scale, Quality Preset, Anisotropic Filter, V-Sync and Triple Buffering on one page. Low, Medium and High use the graphics and precaching values from Master_64’s 2024 Low, Mid and High configurations. High is the default on a stock profile. The presets include texture bias, detail actors, shadows, lighting, texture filtering, decals and caching. All three use UltraHigh texture detail. The stock Texture Detail and Object Detail menus remain available for overrides.
+- **Custom** appears when the quality values differ from all three presets. It is an indicator. To go back to a preset, choose it from the list. Editing a single field keeps other overrides. The plugin reads hand edits to the active Documents profile on launch. Independent controls, volume, display size and HUD preferences do not change the preset.
+- **Game** lets you remap Jump (right mouse or Space), Potion Menu (Ctrl) and Attack (left mouse or E). Enter retains Use. Reset restores these defaults. Escape or Space skips cutscenes independently of your potion binding. Tutorial prompts show current keys in parentheses. Other translations with matching dialogue IDs get the key names from their own menu text; unfamiliar wording may retain the original instruction alongside the new keys.
+- **Game → Advanced** offers font, mouse smoothing, gamepad controls and separate text and voice languages when a pack is present. **Skip Intro Movies** bypasses the opening videos on the next launch. **Skip Book Intro** starts on the open title for one second before the first page turn, including when returning from Pause. Both default to Off and can be changed independently.
+- With **Skip Book Intro** off, press **Escape** or **Space** during the fly-in to jump to the title. In **Delete Saved Game**, press **Escape** to stop choosing a slot without deleting anything.
+- **Sound → Advanced** offers EAX and 3D Sound. Both default to On. Audible effects depend on the audio driver.
+
+Press the Potion Menu key again to close the selector. **Video → Object Detail** works from both the main and pause menus without restarting. Hover over an Advanced field to see its description at the bottom of the screen.
+
+Choose a setting to apply it. Changing graphics quality can briefly blank the screen while the graphics device refreshes. The plugin also saves choices in `System/Shrek2Widescreen.ini` under `[Pending]` to preserve them if the game rewrites its profile on exit.
+
+## Gamepad
+
+Open **Game → Advanced → Gamepad** to assign gameplay actions to buttons independently of the keyboard. Choose **Unbound** to remove a binding. **Gamepad Sensitivity** sets right-stick camera speed from 25% to 250% without changing mouse sensitivity. The left stick moves the player.
+
+| Action | XInput | DualShock 4 / DualSense |
+| --- | --- | --- |
+| Accept / Cancel | A / B | Cross / Circle |
+| Jump | A or LT | Cross or L2 |
+| Attack | X, B or RT | Square, Circle or R2 |
+| Pause | Start | Options |
+| Quit during gameplay | Back / Share | Share / Create |
+| Potion menu | Y | Triangle |
+| Cycle potions or settings tabs | LB / RB | L1 / R1 |
+| Drive Thru help / cancel / buy | Y / B / X | Triangle / Circle / Square |
+
+Navigate menus with the D-pad or left stick. Menu controls stay fixed when gameplay buttons change. Quick quit sends the normal close request and **does not save progress**. PlayStation labels require the original Sony HID device to be visible to the game. A virtual Xbox-only device uses Xbox labels.
+
+## Advanced video
+
+From the main or pause menu, open **Options → Video → Advanced**. The settings appear on the original book. Click a field or its arrow to open the list, then click a row to apply it.
+
+- **Up / Down** or **Tab** moves between settings. **Left / Right** changes the highlighted setting immediately.
+- **Enter** opens a list. Use the arrow keys to highlight an item, then **Enter** to apply or **Escape** to cancel.
+- With the list closed, click the book's **Back** button or press **Escape** to return to Video.
+
+Choose one of three display modes.
+
+- **Borderless Fullscreen** fills the monitor at desktop resolution. With d3d8to9, the Resolution field sets the game image size independently of the desktop. The image stretches to fill the window. Choose a matching aspect ratio to avoid distortion. All modes share the selected resolution (`ResolutionWidth` and `ResolutionHeight` under `[Video]`).
+- **Fullscreen** uses the game's fullscreen renderer. Choose the desired resolution on the Video page.
+- **Windowed** opens a framed window sized to fit the desktop work area. Fitting the frame does not change the selected resolution.
+
+**Refresh Rate** defaults to the current display rate. In Fullscreen, select a rate supported by the renderer at the active resolution. In Borderless Fullscreen and Windowed the field is greyed out and shows the desktop rate. The fullscreen choice is preserved. To follow the desktop again, close the game and remove `RefreshRate` under `[Video]` in `System/Shrek2Widescreen.ini`. Refresh rate is not an FPS limiter.
+
+The plugin saves `DisplayMode` under `[Video]` in `System/Shrek2Widescreen.ini`. This takes precedence over StartupFullscreen. With the game closed, remove the DisplayMode line to restore borderless fullscreen.
+
+Borderless fullscreen uses the game cursor. Menu movement scales horizontally with display width and vertically with height, relative to 1920×1080. Text scales with output height. The font follows the Game → Advanced setting. The camera sensitivity setting stays unchanged.
+
+## Render scale
+
+With the 32-bit d3d8to9 wrapper installed, open **Options → Video → Advanced → Render Scale** from the main menu or pause menu. Click the field or its arrow to open the dropdown. The list opens below the field and shows up to eight rows. Scales run from x1 to x4 in steps of 0.25, limited by the GPU’s reported maximum texture width and height. For example, a 4096×4096 limit at 1920×1080 allows x1 through x2. Longer lists have a scrollbar and support the mouse wheel and arrow buttons. Each row shows the resulting render resolution. Click a row to save and apply that scale immediately. Escape or a click outside the list cancels the selection. The display stays at the resolution chosen in the game. No virtual display modes or external scaling tools are required.
+
+| Example at 1920×1080 | Pixels rendered per frame |
+| --- | --- |
+| x1 (1920x1080) | Native (default) |
+| x1.25 (2400x1350) | 1.5625 times native |
+| x1.5 (2880x1620) | 2.25 times native |
+| x1.75 (3360x1890) | 3.0625 times native |
+| x2 (3840x2160) | 4 times native |
+| x2.25 (4320x2430) | 5.0625 times native |
+| x2.5 (4800x2700) | 6.25 times native |
+| x2.75 (5280x2970) | 7.5625 times native |
+| x3 (5760x3240) | 9 times native |
+| x3.25 (6240x3510) | 10.5625 times native |
+| x3.5 (6720x3780) | 12.25 times native |
+| x3.75 (7200x4050) | 14.0625 times native |
+| x4 (7680x4320) | 16 times native |
+
+If a saved scale exceeds the limits at a new resolution, the plugin applies and saves the highest scale that fits. If the driver cannot report limits, all 13 choices remain available. Texture limits do not guarantee enough free video memory.
+
+Above x2 the renderer downsamples in two passes. Larger sizes take more GPU time and memory. The game still uses Apply Changes for display resolution. The scale label follows the active resolution. If the control reads **Needs d3d8to9**, check step 3 and the Wine overrides above. The ASI falls back to x1 if surface creation or downsampling fails. To reset manually, close the game and set `RenderScale=100` under `[Video]` in `System/Shrek2Widescreen.ini`.
+
+## Closing the game
+
+Use Alt+F4 or your window manager’s Close command (Mod+Q on this Niri setup). Both request a normal engine shutdown. If the process is still running after five seconds, the plugin forcibly ends game.exe. Unsaved progress or writes in progress can be lost. Use the in-game Quit option for normal play. It has no timeout.
+
+Look for `WinDrv: viewport close active` in the latest launch block of `System/Shrek2Widescreen.log`.
+
+## HUD position
+
+Open **Options → Video → Advanced → HUD Position** from the main menu or pause menu. Choose between **Screen Edges** (default) and **Centered**. Screen Edges places player and boss health near the left edge and the potion, timer and coin displays near the right. Centered keeps the original 4:3 layout. The two positions coincide at 4:3.
+
+The change takes effect immediately and saves to `System/Shrek2Widescreen.ini`. No Apply Changes step is needed for HUD position. With Russian text, select **Видео → Дополнительно → Интерфейс → По краям экрана** or **По центру**. Counter numbers move with their icons in either language.
+
+## What changes
+
+- Escape or Space can skip the bonus introduction, Puss encounter and other previously locked gameplay cutscenes through the game's own skip handler. The menu and credits keep their separate controls.
+- Wanted poster artwork scales with screen height. The pause book uses a fixed viewing angle independent of gameplay zoom.
+- At launch, if the saved resolution is no longer available, the plugin selects the highest available display resolution and saves it after a successful change.
+
+- Slider tracks and handles keep their border proportions above 1080p. Menu text clips to its visible control, including at 800×600. Hidden video driver labels no longer appear on the Russian options page.
+- Water and flowers use the original geometry again. The 3.3.2 adjustment exposed permanent seams. The original flicker can still occur.
+
+- The Direct3D menu checks 43 candidate sizes against the device and color depth. Software mode retains the original list. The legacy MaxResWidth clamp is skipped.
+- The perspective camera keeps the original vertical framing and expands the horizontal view. The book and menu controls remain centered. The cursor moves across the full display.
+- The console bar spans the full screen. The prompt starts at the left edge and uses the full width for typing. Your console key stays unchanged.
+- Focused sliders check bounds before consuming another control's mouse release. Dragging remains available. Back and Escape use the same return action, with the duplicate front-end sound removed.
+- Wanted posters stay centered both during gameplay and when opened from the pause menu. The hover frame and click area cover the full display, including both side margins. Potion menu shading also reaches the edges. The FGM Drive Thru uses the potion menu’s translucent shading on both sides. The shop artwork, inventory and buttons stay centered.
+- Direct3D movies scale to screen height with their original aspect ratio. A 4:3 video on a widescreen display has black side bars. Any letterboxing in the video itself remains visible. With d3d8to9, the GPU enlarges decoded frames from movie resolution. The log reports D3D9 StretchRect on success. A CPU fallback remains for unsupported surfaces.
+- There is no dgVoodoo2 dependency, separate installer or scripting runtime. The wood backdrop behind the pause book covers the full screen.
+
+## Test status
+
+Version 3.5 passed the build, layout, render-scale and viewport-close checks. In an isolated Wine/DXVK game, long English and Russian tutorial captions fit at 4:3 and 16:9 respectively. A fresh profile started on High. Switching to Low changed anisotropy, V-Sync, triple buffering and mip bias without restarting. The Russian loading card and both languages' controls were checked in game. Not every popup, individual audio or input effect, or native Windows configuration was verified.
+
+Version 3.2 was tested with an isolated Wine profile and headless Gamescope. The game applied 1920×1080 inside a 7680×4320 borderless window, accepted the confirmation click and loaded 1920×1080 on restart. The 8K intro used the GPU movie path. No frame-rate benchmark was taken. The three Advanced pages were checked in game, including changing 16x to 8x and seeing Custom after restart. Sound output, physical input and native Windows remain unverified.
+
+Version 3.1 passed all four automated test targets. In an isolated Wine copy at 2560×1440, both Advanced pages displayed the original book and dropdowns. The game cursor appeared in borderless. In fullscreen a simulated 96×54 movement moved the pointer 96×54 at 1920×1080 and 128×72 at 2560×1440. Physical mouse feel still needs verification.
+
+Version 3.0 passed the package, layout, close and render scale checks. Isolated Wine tests with d3d8to9 covered both Advanced pages at 2560×1440, all three display modes and a windowed launch at 1440×810 followed by borderless at 1920×1080. Native Windows, DXVK, multi-monitor transitions and physical mouse feel remain unverified.
+
+Version 2.9.2 passed the standalone Wine checks with real Direct3D 9 caps and simulated lower limits. In-game verification of the filtered dropdown, DXVK and native Windows is pending.
+
+The English Faugus log confirms two launches of 2.9.1 at x2, rendering 3840×2160 for a 1920×1080 display. In a separate Wine copy with d3d8to9, both the main and pause menus showed x2 selected. Dragging the scrollbar to x4 left the active scale unchanged until selection.
+
+The standalone Wine tests covered all 13 scales, including an x4 pixel readback at 1920×1080 output. They also checked dragging, paging, dismissal, saved settings and device resets. Extended gameplay above x2, the dropdown at other display sizes and native Windows remain unverified.
+
+At the save-selection screen in nested Niri with Wine 11.23 and d3d8to9, Alt+F4 left 2.6.1 running. Version 2.6.2 exited normally in about 1.3 seconds on all four Alt+F4 attempts, including one at the same screen. A separate Wine test verified the five-second timeout with a simulated stall.
+
+Niri’s `close-window` action closed 2.6.1 normally. The comparison used Niri IPC for that action. The physical Mod+Q shortcut and native Windows remain unverified.
+
+The results below identify the version tested for each feature. The 2.6.1 gameplay checks used Wine’s built-in Direct3D 8 renderer with sound disabled. A repeat with d3d8to9 is still pending.
+
+Wine testing at 1920×1080 verified the 2.6 HUD control from both menus, the health and inventory counters in both positions, and persistence across relaunch. Version 2.6.1 fixes the boss bar position. Both layouts were verified with the Fairy Godmother health bar, an active potion timer and the Beanstalk countdown. The test used a potion granted through the console and activated through the Space menu. Other bosses still need gameplay checks.
+
+At 1920×1080 in Wine, the 2.5 console reached both corners and displayed a 160-character line beyond the old 4:3 boundary.
+
+In a 1920×1080 Wine test, a diagnostic build opened the Drive Thru directly. Both margins showed shaded gameplay, the inventory stayed aligned and Cancel returned to gameplay. The release keeps normal shop access.
+
+At 1920×1080 in Wine, the 2.3 release showed the full pause-menu poster frame and wood backdrop. Clicking either side margin returned to the gallery. This test used Wine’s built-in Direct3D 8 renderer. The standalone poster and cursor test covers seven resolutions from 1024×768 to 5120×1080.
+
+Earlier 2.1 Wine tests confirmed full-height intro playback at 1920×1080 and 2560×1080, and full-width Space menu shading at 2560×1080. Remaining checks include opening a poster directly during gameplay, buying a potion through the normal shop and using it, movie audio sync, native Windows and in-game 4K.
+
+For maintenance or a new chat, start with `docs/FINDINGS.md` in the source archive. It maps features to source files, records the tests by version and explains how to reproduce the boss and timer checks.
+
+## Remove
+
+Close the game. Remove Shrek2Widescreen.asi and the winmm.dll supplied with this release if no other mod uses it. Remove the corresponding winmm override. Keep d3d8to9 and its override if you still use them. Settings and saves remain in place. The ASI does not revert changes already applied to the generated INIs. Restoring an older User.ini can also restore old save-slot metadata. Select an original resolution before uninstalling if you want to return to the stock mode list.
+
+## Build from source
+
+Building the embedded Book Ink face requires Python 3 and `fontTools` with SVG path support. Neither is required to play.
+
+Run `make` on Linux with the i686-w64-mingw32 MinGW-w64 C++ compiler. Output is `build/Shrek2Widescreen.asi`. Run `make test SYSTEM="/path/to/Shrek 2/System"` with the original package, a host C++ compiler, sha256sum and llvm-readobj. Run `make test-layout` with Wine to check the Win32 layout hooks. Run `make test-close` with Wine to check viewport message handling and the shutdown timeout. Run `make test-scale` with Wine and a Direct3D 9 capable display for menu and supersampling checks. For release packaging run `make release LOADER_ZIP=/path/to/Ultimate-ASI-Loader.zip` with the official v10.1.4 Win32 archive and bsdtar. The Makefile checks the loader checksum. No game assets are bundled.

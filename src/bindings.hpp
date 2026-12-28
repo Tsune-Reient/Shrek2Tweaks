@@ -1,0 +1,84 @@
+#pragma once
+namespace bindings {
+using Text=const wchar_t*;
+constexpr Text skip=L"BypassCutscene | StopMoviePlayback", potion=L"LoadPotionSelectMenu";
+
+// Change only intact stock pairs. A potion key moved by a previous version
+// stays on that key, but no longer doubles as a movie/cutscene command.
+template<class Read,class Write>
+void defaults(Read read,Write write) {
+    if(!_wcsicmp(read(VK_SPACE),skip) && !_wcsicmp(read(VK_CONTROL),L"Jump")) {
+        write(VK_SPACE,L"Jump");
+        write(VK_CONTROL,potion);
+    }
+    if(!_wcsicmp(read(VK_RETURN),L"Use | Fire") && !*read('E')) {
+        write(VK_RETURN,L"Use");
+        write('E',L"Fire");
+    }
+    for(int key=0;key<255;key++)
+        if(!_wcsicmp(read(key),skip)) write(key,potion);
+}
+
+FStringView* keys(Byte* input) { return reinterpret_cast<FStringView*>(input+0x2b0); }
+Text command(Byte* input,int key) {
+    auto& binding=keys(input)[key];
+    return binding.size ? binding.data : L"";
+}
+using Init=void (__thiscall *)(Byte*,void*);
+using Process=int (__thiscall *)(Byte*,void*,int,int,float);
+using Assign=FStringView* (__thiscall *)(FStringView*,Text);
+using Exec=void (__thiscall *)(Byte*,Text,void*);
+using GetEntry=Text (__cdecl *)(Text,Text,Text);
+Init init;
+Process process;
+Assign assign;
+Exec exec;
+GetEntry getEntry;
+
+// Apply after UE loads User.ini, including on the very first launch before
+// there is a Documents profile. FString storage belongs to Core.dll.
+void __fastcall initialize(Byte* input,void*,void* viewport) {
+    init(input,viewport);
+    defaults([&](int key){ return command(input,key); },
+             [&](int key,Text value){ assign(keys(input)+key,value); });
+}
+
+// Tab_OptionsGame.RestoreOriginalMapping queries the template for each key.
+Text __cdecl resetEntry(Text section,Text key,Text file) {
+    if(!_wcsicmp(file,L"DefUser.ini") && !_wcsicmp(section,L"Engine.Input")) {
+        if(!_wcsicmp(key,L"Space")) return L"Jump";
+        if(!_wcsicmp(key,L"Ctrl")) return potion;
+        if(!_wcsicmp(key,L"Enter")) return L"Use";
+        if(!_wcsicmp(key,L"E")) return L"Fire";
+    }
+    return getEntry(section,key,file);
+}
+
+// UInput::Process runs after GUI/console handling. Preserve the gameplay
+// binding (even if empty); the stock EscHandler already handles both skips.
+int __fastcall handle(Byte* input,void*,void* out,int key,int action,float delta) {
+    if(action==1 && (key==VK_ESCAPE || key==VK_SPACE) && tutorial::skipBook()) return 1;
+    int result=process(input,out,key,action,delta);
+    if(action!=1 || (key!=VK_SPACE && key!=VK_ESCAPE) || !_wcsicmp(command(input,key),L"EscHandler"))
+        return result;
+    // ExecInputCommands dispatches to the viewport only for a press. The
+    // private SHGame image disables StopMoviePlayback's potion fallback.
+    auto& current=*reinterpret_cast<int*>(input+0xeac);
+    current=action;
+    exec(input,skip,out);
+    current=0;
+    return 1;
+}
+
+bool install(Byte* engine,Byte* core) {
+    auto table=reinterpret_cast<DWORD*>(engine+0x356120);
+    init=Init(table[0x70/4]);
+    process=Process(table[0x78/4]);
+    exec=Exec(table[0x9c/4]);
+    assign=Assign(core+0x3fbc);
+    getEntry=GetEntry(core+0x2f54);
+    DWORD initHook=DWORD(initialize),processHook=DWORD(handle);
+    return branch(core+0x3fbde,resetEntry,5) &&
+           writeBytes(table+0x78/4,&processHook,4) && writeBytes(table+0x70/4,&initHook,4);
+}
+}

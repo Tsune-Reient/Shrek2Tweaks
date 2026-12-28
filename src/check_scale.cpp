@@ -1,0 +1,725 @@
+// Real D3D9 device, no game or third-party wrapper required.
+#include "plugin.cpp"
+#include <cassert>
+#define CHECK(expr) do { HRESULT hr_=(expr); if(FAILED(hr_)) { \
+    printf("%s failed: %08lx\n",#expr,hr_); return 1; } } while(0)
+
+static const wchar_t* page;
+static wchar_t label[64];
+static void* __thiscall ownerClass(void* o) { return o; }
+static const wchar_t* __thiscall pageName(void*) { return page; }
+static void* __thiscall buttonStyle(void* c,const FStringView&) { return c; }
+static void __thiscall box(void*,void*,int,float,float,float,float) {}
+static int advancedState,hudState;
+static bool hudHint;
+static void __thiscall caption(void*,void*,int state,float,float y,float,float,int,const wchar_t* s) {
+    if(!wcscmp(s,L"ADVANCED")) advancedState=state;
+    if(!wcscmp(s,L"Screen Edges")) hudState=state;
+    if(y>990 && wcsstr(s,L"HUD")) hudHint=true;
+    if(!wcsncmp(s,L"x",1) || !wcscmp(s,L"ADVANCED")) wcscpy(label,s);
+}
+static void checkPad() {
+    using namespace pad;
+    assert(actions(XINPUT_GAMEPAD_A)==(1u<<Jump) && actions(lt)==(1u<<Jump));
+    for(auto button:{XINPUT_GAMEPAD_X,XINPUT_GAMEPAD_B,int(rt)}) assert(actions(button)==(1u<<Attack));
+    assert(actions(XINPUT_GAMEPAD_Y)==(1u<<Potion));
+    assert(actions(XINPUT_GAMEPAD_START)==(1u<<Pause) && actions(XINPUT_GAMEPAD_BACK)==(1u<<Quit));
+    assert(stick(-32768,0,7849).x==-1 && stick(0,32767,7849).y==1 && !stick(-7849,0,7849).x);
+    auto diagonal=stick(32767,32767,8689);
+    assert(std::abs(diagonal.x-.7071f)<.0001f && diagonal.x==diagonal.y);
+    assert(stick(20728,0,8689).x==.5f);
+    XINPUT_GAMEPAD p{};
+    p.sThumbLY=21000;
+    assert(direction(p,100)==VK_UP && !direction(p,200) && direction(p,470)==VK_UP);
+    p.wButtons=XINPUT_GAMEPAD_DPAD_RIGHT;
+    assert(direction(p,480)==VK_RIGHT);
+    targets={{10,10,false},{100,10,false},{10,80,false}};
+    assert(neighbor(10,10,1,0)==1 && neighbor(10,10,0,1)==2);
+    std::reverse(targets.begin(),targets.end());
+    assert(navigate(0,0,0,1,0,200,100)==0 && targets.front().x==10 && targets.front().y==10);
+    assert(navigate(10,10,0,0,-1,200,100)==2 && navigate(10,80,0,0,1,200,100)==0);
+    targets.clear();
+    assert(model(0x54c,0x9cc)==DualShock && model(0x54c,0xce6)==DualSense && !model(0x45e,0x2ea));
+    for(auto kind:{DualShock,DualSense}) for(bool bluetooth:{false,true}) {
+        Byte data[78]{};
+        data[0]=!bluetooth?1:kind==DualShock?0x11:0x31;
+        auto raw=data+(!bluetooth?1:kind==DualShock?3:2);
+        raw[0]=255; raw[1]=0; raw[2]=raw[3]=128;
+        raw[kind==DualShock?7:4]=180;
+        auto b=raw+(kind==DualShock?4:7);
+        b[0]=0x21; b[1]=0x11;
+        assert(decode(kind,data,bluetooth?78:64,p));
+        assert(mask(p)==(XINPUT_GAMEPAD_A|XINPUT_GAMEPAD_BACK|XINPUT_GAMEPAD_LEFT_SHOULDER|lt|9));
+        assert(p.sThumbLX==32767 && p.sThumbLY==32767);
+        b[0]=0xd8; b[1]=0x22;
+        assert(decode(kind,data,bluetooth?78:64,p));
+        assert(p.wButtons==(XINPUT_GAMEPAD_B|XINPUT_GAMEPAD_X|XINPUT_GAMEPAD_Y|XINPUT_GAMEPAD_RIGHT_SHOULDER|XINPUT_GAMEPAD_START));
+        assert(!decode(kind,data,7,p));
+        sony=kind;
+        assert(!wcscmp(buttonName(0),L"CROSS") && !wcscmp(buttonName(11),kind==DualSense?L"CREATE":L"SHARE"));
+    }
+    Byte basic[]={1,128,128,128,128,0x28,0,0,0,255};
+    assert(decode(DualSense,basic,sizeof basic,p) && mask(p)==(rt|XINPUT_GAMEPAD_A));
+    sony=None;
+    showPage(Gamepad);
+    padButtons[0].select(Attack);
+    pad::load();
+    assert(actions(XINPUT_GAMEPAD_A)==(1u<<Attack));
+    padButtons[0].select(Jump);
+    pad::load();
+    assert(actions(XINPUT_GAMEPAD_A)==(1u<<Jump));
+}
+static void checkMenu() {
+    wchar_t path[MAX_PATH];
+    GetTempPathW(MAX_PATH,path);
+    assert(GetTempFileNameW(path,L"s2r",0,settings));
+    checkPad();
+    objectClass=ownerClass; materialName=pageName; getStyle=buttonStyle;
+    drawStyle=box; drawCaption=caption;
+    alignas(4) Byte canvas[200]{}, vp[160]{}, slider[64]{}, controller[200]{};
+    *reinterpret_cast<Byte**>(slider+0x30)=slider;
+    *reinterpret_cast<Byte**>(slider+0x2c)=controller;
+    *reinterpret_cast<Byte**>(canvas+0x9c)=vp;
+    *reinterpret_cast<int*>(canvas+0x64)=1440;
+    *reinterpret_cast<int*>(canvas+0x68)=1080;
+    *reinterpret_cast<int*>(vp+0x8c)=1920;
+    Byte key=1,press=1,up=3;
+    *reinterpret_cast<int*>(controller+0x54)=1;
+    void* stack[]={slider};
+    *reinterpret_cast<void***>(controller+0x50)=stack;
+    alignas(4) Byte input[0x2b0+256*sizeof(FStringView)]{};
+    *reinterpret_cast<Byte**>(vp+0x70)=input;
+    display::viewportPtr=vp;
+    for(Byte code:{VK_CONTROL,'P'+0}) {
+        bindings::keys(input)[code]={bindings::potion,21,21};
+        Byte k=code;
+        page=L"Tab_OptionsGame";
+        hudInput(controller,&k,&press);
+        assert(k==code);
+        page=L"SHPotionSelectMenu";
+        hudInput(controller,&k,&up);
+        assert(k==code);
+        hudInput(controller,&k,&press);
+        assert(k==VK_ESCAPE);
+        bindings::keys(input)[code]={};
+    }
+    display::viewportPtr=nullptr;
+    auto draw=[&](Byte* slider,Byte* canvas) {
+        drawSliderCaption(nullptr,slider,canvas,0,0,0,0,0,0,L"Brightness");
+        drawAdvanced(controller,canvas);
+    };
+    auto hardware=scale::limits;
+    scale::limits={}; // exercise all labels even on smaller devices
+    for(auto tab : {L"Tab_OptionsVideo",L"Tab_InGameOptionsVideo"}) {
+        page=tab;
+        scale::percent=100;
+        int index=0;
+        for(auto expected : {L"x1 (1920x1080)",L"x1.25 (2400x1350)",
+                             L"x1.5 (2880x1620)",L"x1.75 (3360x1890)",L"x2 (3840x2160)",
+                             L"x2.25 (4320x2430)",L"x2.5 (4800x2700)",L"x2.75 (5280x2970)",
+                             L"x3 (5760x3240)",L"x3.25 (6240x3510)",L"x3.5 (6720x3780)",
+                             L"x3.75 (7200x4050)",L"x4 (7680x4320)"}) {
+            draw(slider,canvas);
+            auto mouse=[&](float x,float y) {
+                *reinterpret_cast<float*>(controller+0xac)=x;
+                *reinterpret_cast<float*>(controller+0xb0)=y;
+            };
+            auto click=[&](float x,float y) {
+                mouse(x,y);
+                assert(hudInput(controller,&key,&press));
+                assert(hudInput(controller,&key,&up));
+            };
+            if(index==0) {
+                leaveAdvanced();
+                draw(slider,canvas);
+                assert(!wcscmp(label,L"ADVANCED"));
+                mouse(530,785);
+                draw(slider,canvas);
+                assert(advancedState==1);
+                hudListVisible=1;
+                assert(!hudInput(controller,&key,&press));
+                hudListVisible=0;
+                click(530,785);
+                assert(advanced);
+                draw(slider,canvas);
+                auto tap=[&](Byte code) {
+                    assert(hudInput(controller,&code,&press));
+                    assert(hudInput(controller,&code,&up));
+                };
+                assert(focus==Mode);
+                mouse(675,505);
+                hudHint=false;
+                draw(slider,canvas);
+                assert(hudHint && hudState==0);
+                tap(VK_UP);
+                assert(focus==Mode);
+                tap(VK_RETURN);
+                tap(VK_DOWN);
+                assert(modeButton.open && modeButton.pending==1);
+                tap(VK_ESCAPE);
+                assert(!modeButton.open && advanced);
+                display::mode=display::fullscreen;
+                draw(slider,canvas);
+                tap(VK_DOWN);
+                tap(VK_RETURN);
+                assert(focus==RefreshRate && rateButton.open);
+                assert(rateButton.count==display::rateCount() && rateButton.selected()==display::rateIndex());
+                for(auto mode:{display::windowed,display::borderless}) {
+                    display::mode=mode;
+                    draw(slider,canvas);
+                    assert(!rateButton.open);
+                    tap(VK_RETURN);
+                    assert(!rateButton.open);
+                    click(rateButton.x+10,rateButton.y+10);
+                    assert(!rateButton.open);
+                }
+                tap(VK_UP);
+                assert(focus==Mode);
+                tap(VK_DOWN);
+                tap(VK_RIGHT);
+                assert(focus==Hud && !edges);
+                click(675,505);
+                assert(option.open);
+                click(510,option.top()+option.inset+option.line/2);
+                assert(!option.open && edges);
+                tap(VK_DOWN);
+                tap(VK_RIGHT);
+                assert(focus==Scale && scale::percent==125);
+                tap(VK_RETURN);
+                for(int i=0;i<16;++i) tap(VK_DOWN);
+                assert(renderOption.pending==12 && renderOption.first==5 && scale::percent==125);
+                tap(VK_ESCAPE);
+                assert(scale::percent==125);
+                tap(VK_RETURN);
+                tap(VK_UP);
+                tap(VK_RETURN);
+                assert(!renderOption.open && scale::percent==100);
+            }
+            auto& menu=renderOption;
+            mouse(840,505);
+            assert(hudInput(controller,&key,&press));
+            assert(hudInput(controller,&key,&up));
+            assert(renderOption.open);
+            draw(slider,canvas);
+            if(index==0) {
+                for(int i=0;i<13;++i) click(1030,menu.top()+menu.span()-15);
+                assert(renderOption.first==5 && scale::percent==100);
+                click(1030,menu.top()+15);
+                assert(renderOption.first==4);
+                Byte wheelUp=236;
+                for(int i=0;i<10;++i) assert(hudInput(controller,&wheelUp,&press));
+                assert(renderOption.first==0 && scale::percent==100);
+                mouse(1030,menu.gripTop()+2);
+                assert(hudInput(controller,&key,&press));
+                mouse(1030,menu.top()+menu.span()-35);
+                draw(slider,canvas);
+                assert(hudInput(controller,&key,&up));
+                assert(renderOption.open && renderOption.first==5);
+                click(1030,menu.top()+menu.bar()+3); // page up
+                assert(renderOption.first==0 && scale::percent==100);
+            }
+            click(810,renderOption.top()+9+(index-renderOption.first+.5f)*renderOption.line);
+            assert(!renderOption.open && scale::percent==100+25*index);
+            draw(slider,canvas);
+            assert(!wcscmp(label,expected));
+            ++index;
+            assert(GetPrivateProfileIntW(L"Video",L"RenderScale",0,settings)==UINT(scale::percent));
+            int saved=scale::percent;
+            scale::percent=100;
+            scale::load();
+            assert(scale::percent==saved);
+            assert(edges);
+            click(1030,505);
+            click(510,505); // outside over HUD
+            assert(edges && !renderOption.open && scale::percent==saved);
+            click(1030,505);
+            Byte escape=VK_ESCAPE;
+            assert(hudInput(controller,&escape,&press));
+            assert(hudInput(controller,&escape,&up));
+            assert(!renderOption.open && scale::percent==saved);
+        }
+    }
+    auto& r=renderOption;
+    scale::limits={4096,4096};
+    draw(slider,canvas);
+    assert(r.count==5 && r.rows==5 && !r.scrollWidth());
+    r.open=true;
+    draw(slider,canvas);
+    assert(!wcscmp(label,L"x2 (3840x2160)"));
+    *reinterpret_cast<float*>(controller+0xac)=r.x+r.w-15;
+    *reinterpret_cast<float*>(controller+0xb0)=r.top()+r.inset+4.5f*r.line;
+    assert(hudInput(controller,&key,&press) && hudInput(controller,&key,&up));
+    assert(scale::percent==200 && !r.open);
+    scale::limits={5760,4096};
+    draw(slider,canvas);
+    r.open=true;
+    r.scroll(10);
+    assert(r.count==9 && r.first==1 && r.scrollWidth()>0);
+    scale::limits.height=1349;
+    draw(slider,canvas);
+    assert(!r.open && r.first==0 && r.count==1 && r.rows==1);
+    scale::limits={534,300};
+    assert(scale::limits.maximumFor(427,240)==125);
+    scale::limits.width=533;
+    assert(scale::limits.maximumFor(427,240)==100);
+    scale::limits=hardware;
+    Byte esc=VK_ESCAPE;
+    assert(hudInput(controller,&esc,&up) && !advanced);
+    showPage(Video);
+    assert(choices.size()==8);
+    wchar_t game[MAX_PATH],user[MAX_PATH];
+    assert(GetTempFileNameW(path,L"s2g",0,game));
+    assert(GetTempFileNameW(path,L"s2u",0,user));
+    profile(game,user);
+    assert(fields[0].index==2);
+    WritePrivateProfileStringW(d3d,L"LevelOfAnisotropy",L"16.000000",game);
+    profile(game,user);
+    assert(fields[0].index==2);
+    WritePrivateProfileStringW(d3d,L"DefaultTexMipBias",L"-0.75",game);
+    profile(game,user);
+    assert(fields[0].index==custom);
+    advancedConfig::select(2,0);
+    profile(game,user);
+    assert(fields[0].index==custom && fields[2].index==0);
+    wchar_t bias[32];
+    GetPrivateProfileStringW(d3d,L"DefaultTexMipBias",L"",bias,32,game);
+    assert(!wcscmp(bias,L"-0.75"));
+    advancedConfig::select(0,0);
+    profile(game,user);
+    assert(fields[0].index==0);
+    advancedConfig::select(0,1);
+    profile(game,user);
+    assert(fields[0].index==1 && fields[1].index==2 && fields[2].index==0);
+    advancedConfig::select(0,2);
+    assert(fields[1].index==4 && fields[2].index==1);
+    profile(game,user);
+    assert(fields[0].index==2);
+    // A hand edit predating installation must survive initial setup too.
+    WritePrivateProfileStringW(L"Advanced",L"Initialized",nullptr,settings);
+    WritePrivateProfileStringW(d3d,L"LevelOfAnisotropy",L"7",game);
+    WritePrivateProfileStringW(L"Engine.Input",L"Ctrl",L"Fire",user);
+    profile(game,user);
+    assert(fields[0].index==custom && fields[1].index==fields[1].count());
+    assert(GetPrivateProfileIntW(d3d,L"LevelOfAnisotropy",0,game)==7);
+    generated=true;
+    profile(game,user);
+    generated=false;
+    assert(fields[0].index==2 && GetPrivateProfileIntW(d3d,L"LevelOfAnisotropy",0,game)==16);
+    D3DPRESENT_PARAMETERS params{};
+    params.Windowed=TRUE;
+    params.SwapEffect=D3DSWAPEFFECT_DISCARD;
+    scale::presentation(&params);
+    assert(params.BackBufferCount==2 && params.PresentationInterval==D3DPRESENT_INTERVAL_ONE);
+    GetPrivateProfileStringW(L"Engine.Input",L"Ctrl",L"",bias,32,user);
+    assert(!wcscmp(bias,L"Fire"));
+    WritePrivateProfileStringW(L"Engine.Input",L"Enter",L"Use | Fire",user);
+    WritePrivateProfileStringW(L"Engine.Input",L"E",L"Jump",user);
+    profile(game,user);
+    GetPrivateProfileStringW(L"Engine.Input",L"E",L"",bias,32,user);
+    assert(!wcscmp(bias,L"Jump"));
+    WritePrivateProfileStringW(L"Engine.Input",L"E",L"",user);
+    profile(game,user);
+    GetPrivateProfileStringW(L"Engine.Input",L"E",L"",bias,32,user);
+    assert(!wcscmp(bias,L"Fire"));
+    GetPrivateProfileStringW(L"Engine.Input",L"Enter",L"",bias,32,user);
+    assert(!wcscmp(bias,L"Use"));
+    DeleteFileW(game); DeleteFileW(user);
+    WritePrivateProfileStringW(L"Video",L"BorderlessWidth",L"640",settings);
+    WritePrivateProfileStringW(L"Video",L"BorderlessHeight",L"480",settings);
+    display::load();
+    assert(display::width==640 && display::height==480);
+    display::remember(640,480);
+    {
+        MONITORINFOEXW monitor{};
+        monitor.rcMonitor={0,0,1280,720};
+        auto modes=[](LPCWSTR,DWORD i,DEVMODEW* dm) {
+            constexpr int sizes[][2]={{1920,1080},{1024,768},{1280,720}};
+            if(i>=std::size(sizes)) return false;
+            dm->dmPelsWidth=sizes[i][0]; dm->dmPelsHeight=sizes[i][1];
+            return true;
+        };
+        int w=3840,h=2160;
+        display::resolveSize(monitor,w,h,modes);
+        assert(w==1920 && h==1080);
+        display::remember(w,h);
+        display::load();
+        assert(display::width==1920 && display::height==1080);
+        w=1024; h=768;
+        display::resolveSize(monitor,w,h,modes);
+        assert(w==1024 && h==768);
+        w=1600; h=900;
+        display::resolveSize(monitor,w,h,[](LPCWSTR,DWORD,DEVMODEW*){ return false; });
+        assert(w==1600 && h==900);
+        display::resolveSize(monitor,w,h,modes);
+        assert(w==1920 && h==1080);
+        display::remember(640,480);
+    }
+    for(auto name:display::names) {
+        WritePrivateProfileStringW(L"Video",L"DisplayMode",name,settings);
+        display::load();
+        assert(display::width==640 && display::height==480);
+    }
+    {
+        using namespace display;
+        alignas(4) Byte renderer[0x4700]{};
+        D3DDISPLAYMODE modes[]={{1920,1080,144,D3DFMT_X8R8G8B8},{1920,1080,60,D3DFMT_X8R8G8B8},
+            {1920,1080,144,D3DFMT_X8R8G8B8},{1280,720,240,D3DFMT_X8R8G8B8},{1920,1080,75,D3DFMT_R5G6B5}};
+        *reinterpret_cast<D3DDISPLAYMODE**>(renderer+0x466c)=modes;
+        *reinterpret_cast<int*>(renderer+0x4670)=5;
+        auto back=reinterpret_cast<UINT*>(renderer+0x46d0);
+        back[0]=1920; back[1]=1080; back[2]=D3DFMT_X8R8G8B8;
+        *reinterpret_cast<int*>(renderer+0x46fc)=144;
+        mode=fullscreen;
+        updateRates(renderer,nullptr);
+        assert(!preferredRate && rateCount()==2 && rateAt(0)==60 && rateAt(rateIndex())==144);
+        applyRate(144);
+        display::load();
+        assert(preferredRate==144);
+        for(auto m:{windowed,borderless}) {
+            mode=m;
+            updateRates(renderer,nullptr);
+            assert(rateCount()==1 && rateAt(rateIndex())==currentRate(nullptr));
+            applyRate(60);
+            assert(preferredRate==144);
+        }
+    }
+    showPage(Controls);
+    assert(indexOf(&skipMovies)>=0 && indexOf(&skipBook)>=0);
+    sensitivity.select(5);
+    pad::load();
+    assert(pad::sensitivity==150 && sensitivity.selected()==5);
+    sensitivity.select(3);
+    language::packs.emplace_back(L"Russian");
+    language::installed=true;
+    showPage(Controls);
+    skipBook.select(1);
+    assert(GetPrivateProfileIntW(L"Game",L"SkipBookIntro",0,settings)==1 && !skipMovies.selected());
+    skipMovies.select(1);
+    skipBook.select(0);
+    assert(GetPrivateProfileIntW(L"Game",L"SkipIntroMovies",0,settings)==1 && !skipBook.selected());
+    FStringView map{L"SH2_Preamble.unr",17,17};
+    assert(!wcscmp(tutorial::startupMap(&map),L"Book_FrontEnd.unr"));
+    map.data=L"1_Shreks_Swamp.unr";
+    assert(tutorial::startupMap(&map)==map.data);
+    assert(!wcscmp(tutorial::bookLine(L"Sequence_1",L"line_3",nullptr,nullptr,0),L"Sleep 1.0"));
+    assert(tutorial::skippable(L"Cutscenes\\BeanStalkBonus_Intro"));
+    assert(tutorial::skippable(L"Cutscenes\\PIBAmbushIntro"));
+    assert(tutorial::skippable(L"Cutscenes\\FGM_Donkey_DeadlyGas"));
+    assert(!tutorial::skippable(L"Cutscenes\\GameMenu") && !tutorial::skippable(L"Cutscenes\\Credits"));
+    assert(!tutorial::skippable(L"Cutscenes\\Custom"));
+    language::voice.selected=1;
+    assert(missingVoice(L"pc_shk_ShrekEscPrison_2") && missingVoice(L"pc_pst_bumpline_264"));
+    assert(!missingVoice(L"pc_dnk_MeetPIB_51"));
+    language::voice.selected=0;
+    assert(!missingVoice(L"pc_shk_ShrekEscPrison_2"));
+    tutorial::skip[1]=false;
+    assert(!wcscmp(tutorial::lookup(L"Sequence_1",L"line_15",L"Cutscenes\\GameMenu",nullptr,0),L"Sleep 1.0"));
+    for(int font:{1,2,0}) {
+        choices[2]->select(font);
+        language::fontIndex=-1;
+        language::loadFont();
+        assert(language::fontIndex==font && language::native==(font==2));
+    }
+    for(int text:{1,0}) for(int voice:{0,1}) {
+        choices[0]->select(text);
+        choices[1]->select(voice);
+        assert(language::text.selected==text && language::voice.selected==voice);
+        language::text.load();
+        language::voice.load();
+        assert(language::text.selected==text && language::voice.selected==voice);
+    }
+    language::text.selected=1;
+    for(auto& f:fields)
+        if(f.label && *f.label && (f.page==Video || f.page==Controls || f.page==Audio) && wcscmp(f.label,L"EAX"))
+            assert(wcscmp(language::caption(f.label),f.label));
+    assert(!wcscmp(language::caption(display::names[0]),L"На весь экран без рамки"));
+    assert(!wcscmp(language::caption(L"REFRESH RATE"),L"ЧАСТОТА ОБНОВЛЕНИЯ"));
+    assert(!wcscmp(language::caption(L"Screen Edges"),L"По краям экрана"));
+    language::text.selected=0;
+    assert(!wcscmp(language::caption(L"Screen Edges"),L"Screen Edges"));
+    showPage(Audio); assert(choices.size()==2);
+    display::viewportPtr=vp;
+    for(int h : {720,1080,1440,2160}) {
+        *reinterpret_cast<int*>(vp+0x90)=*reinterpret_cast<int*>(canvas+0x68)=h;
+        assert(std::abs(textScale(canvas)-h/1080.f)<.00001f);
+        display::Pointer mouse;
+        int w=h*16/9;
+        *reinterpret_cast<int*>(vp+0x8c)=w;
+        mouse.move({200,200},w,h);
+        auto p=mouse.move({296,254},w,h);
+        assert(p.x==200+w/20 && p.y==200+h/20);
+        for(Byte axis:{228,229}) {
+            float delta=axis==228 ? 96 : 54;
+            assert(!hudInput(controller,&axis,&press,&delta));
+            assert(std::abs(delta-(axis==228 ? w : h)/20.f)<.001f);
+        }
+    }
+    display::viewportPtr=nullptr;
+}
+
+static int WINAPI moviePixels(DWORD* b,void* pixels,int pitch,DWORD height,DWORD,DWORD,DWORD) {
+    for(unsigned y=0;y<height;y++) memset(static_cast<Byte*>(pixels)+y*pitch,255,b[0]*4);
+    return 1;
+}
+static int ticks;
+static float expectedDelta;
+static void __thiscall countTick(Byte*,int mode,float delta) {
+    assert(mode==2 && delta==expectedDelta);
+    ++ticks;
+}
+static Position sample;
+static void __thiscall sampleStair(Byte*,Byte*,Position before,float) {
+    sample=before;
+}
+
+static void checkBlink() {
+    alignas(4) Byte node[84]{},script[0x383]{};
+    *reinterpret_cast<Byte**>(node+76)=script;
+    *reinterpret_cast<int*>(node+80)=sizeof script;
+    memcpy(script+58,"\x2c\xc8\x16\x25\x16\x18\x0b\x00\xb2\x01",10);
+    float dt=1.f/4000;
+    static int second;
+    static bool first;
+    randomInt=[]() { first=!first; return first ? 2 : second; };
+    for(int value:{0,32767}) {
+        second=value;
+        ScriptFrame frame{nullptr,node,nullptr,script+58,&dt};
+        int result=-1;
+        blinkRand(nullptr,nullptr,&frame,&result);
+        assert(frame.code==script+61 && result==(value!=0));
+    }
+}
+
+static void checkWorld() {
+    LevelTick table[30]{};
+    table[29]=countTick;
+    alignas(4) Byte world[56]{}, actors[3][360]{};
+    Byte* list[]={actors[0],nullptr,actors[1]};
+    *reinterpret_cast<Byte***>(world+48)=list;
+    *reinterpret_cast<int*>(world+52)=3;
+    auto pos=reinterpret_cast<float*>(actors[1]+336);
+    pos[0]=-2640; pos[1]=-2776; pos[2]=306.500030517578125f;
+    materialName=pageName;
+    page=L"AutoLadder512";
+    tickWorld(world,table,0);
+    assert(pos[2]==306.500030517578125f && ticks==1);
+    page=L"AutoLadder513";
+    list[0]=actors[2];
+    alignas(4) Byte pawn[1576]{};
+    pawn[65]=1;
+    *reinterpret_cast<float*>(pawn+1568)=16;
+    *reinterpret_cast<float*>(pawn+1572)=32;
+    originalStairs=sampleStair;
+    checkBlink();
+    for(int fps : {30,60,144,150,240,600,2400,4300,60}) {
+        ticks=0;
+        float dt=1.0f/fps;
+        expectedDelta=dt;
+        for(int i=0;i<fps;++i) tickWorld(world,table,dt);
+        assert(ticks==fps && pos[2]==258.500030517578125f);
+        // D3D9 sets x87 to single precision; avoid rounding tiny probabilities out of 1-p.
+        assert(std::abs(std::log1p(-blinkChance(dt))*fps-60*std::log(.995))<1e-5);
+        for(float z:{16.f,-16.f,0.f}) {
+            *reinterpret_cast<Position*>(pawn+336)={0,0,z};
+            stairs(pawn,nullptr,pawn,{-240*dt,0,0},dt);
+            float travel=z && fps>60 ? 4 : 240*dt;
+            assert(std::abs(sample.x+travel)<1e-5 && sample.z==0);
+        }
+    }
+    list[0]=actors[0];
+    expectedDelta=0;
+    tickWorld(world,table,0);
+    assert(pos[2]==258.500030517578125f);
+}
+
+int main() {
+    HWND window=CreateWindowA("STATIC","Scale test",WS_OVERLAPPEDWINDOW,0,0,640,480,
+                              nullptr,nullptr,GetModuleHandleA(nullptr),nullptr);
+    assert(window);
+    hookScale(GetModuleHandleW(nullptr));
+    auto api=Direct3DCreate9(D3D_SDK_VERSION);
+    assert(api);
+    D3DPRESENT_PARAMETERS p{};
+    p.Windowed=TRUE;
+    p.SwapEffect=D3DSWAPEFFECT_DISCARD;
+    p.hDeviceWindow=window;
+    p.BackBufferWidth=320;
+    p.BackBufferHeight=240;
+    p.BackBufferFormat=D3DFMT_X8R8G8B8;
+    p.EnableAutoDepthStencil=TRUE;
+    p.AutoDepthStencilFormat=D3DFMT_D16;
+    scale::Device* d=nullptr;
+    CHECK(api->lpVtbl->CreateDevice(api,0,D3DDEVTYPE_HAL,window,D3DCREATE_SOFTWARE_VERTEXPROCESSING,&p,&d));
+    auto v=d->lpVtbl;
+    assert(d==scale::device);
+    D3DCAPS9 caps{};
+    CHECK(api->lpVtbl->GetDeviceCaps(api,0,D3DDEVTYPE_HAL,&caps));
+    assert(scale::limits.width==caps.MaxTextureWidth && scale::limits.height==caps.MaxTextureHeight);
+    checkWorld();
+    checkMenu();
+    FontRow rows[3]{};
+    rows[0].width=256; rows[1].width=42;
+    rows[0].total=rows[1].total=298;
+    rows[2].hash=1;
+    FontPage atlas{nullptr,rows,3,3};
+    FontCache cache{&atlas,1};
+    assert(cachedText(&cache,nullptr,0,nullptr));
+    assert(rows[0].used && rows[1].used && !rows[2].used);
+    atlas.count=1;
+    assert(!cachedText(&cache,nullptr,0,nullptr));
+    const wchar_t* commands[255]{};
+    auto read=[&](int i){return commands[i] ? commands[i] : L"";};
+    auto write=[&](int i,const wchar_t* s){commands[i]=s;};
+    write(VK_CONTROL,L"Jump"); write(VK_SPACE,bindings::skip);
+    write(VK_RETURN,L"Use | Fire");
+    bindings::defaults(read,write);
+    assert(!wcscmp(read(VK_CONTROL),bindings::potion) && !wcscmp(read(VK_SPACE),L"Jump"));
+    assert(!wcscmp(read('E'),L"Fire") && !wcscmp(read(VK_RETURN),L"Use"));
+    write('E',L"Jump"); write(VK_SPACE,L"Fire");
+    bindings::defaults(read,write);
+    assert(!wcscmp(read('E'),L"Jump") && !wcscmp(read(VK_SPACE),L"Fire"));
+    assert(tutorial::bound(L"Use | Fire",L"Fire") && !tutorial::bound(L"AltFire",L"Fire"));
+    assert(tutorial::matches(L"Axis aArrowUp SpeedBase=0.7 Invert=-1",L"MoveBackward"));
+    assert(!tutorial::matches(L"Axis aArrowUp SpeedBase=0.7 Invert=-1",L"MoveForward"));
+    assert(tutorial::matches(L"Axis aArrowRight SpeedBase=0.9 Invert=1",L"Turn"));
+    language::text.selected=1;
+    typeface.select(1);
+    language::loadFont();
+    assert(language::ink);
+    auto dc=CreateCompatibleDC(nullptr);
+    auto face=language::createFont(-24,0,0,0,0,0,0,0,DEFAULT_CHARSET,0,0,0,0,nullptr);
+    auto prev=SelectObject(dc,face);
+    wchar_t family[32];
+    assert(GetTextFaceW(dc,32,family) && !wcscmp(family,L"Book Ink"));
+    for(wchar_t c=0x400;c<0x460;c++) if(c==0x401 || c==0x451 || (c>=0x410 && c<=0x44f)) {
+        WORD index;
+        assert(GetGlyphIndicesW(dc,&c,1,&index,GGI_MARK_NONEXISTING_GLYPHS)==1 && index && index!=0xffff);
+    }
+    SelectObject(dc,prev);
+    DeleteObject(face);
+    DeleteDC(dc);
+    language::packs[0].strings[0].emplace(L"menuitems_149",L"Shrek Rescues Donkey");
+    language::packs[1].strings[0].emplace(L"menuitems_149",L"Шрек спасает Осла");
+    auto en=L"15:16   12/27/2026   Shrek Rescues Donkey";
+    auto ru=L"15:16   12/27/2026   Шрек спасает Осла";
+    assert(!wcscmp(language::translated(en),ru));
+    assert(!wcscmp(language::translated(ru),ru));
+    auto other=L"15:16   12/27/2026   Bonus";
+    assert(!wcscmp(language::translated(other),other));
+    language::text.pack().menu.emplace(L"Right Mouse",L"Правая кнопка мыши");
+    language::text.pack().menu.emplace(L"Space",L"Пробел");
+    assert(!wcscmp(language::translated(L"Right Mouse or Space"),L"Правая кнопка мыши или Пробел"));
+    language::text.selected=0;
+    assert(!wcscmp(language::translated(L"Right Mouse or Space"),L"Right Mouse or Space"));
+    assert(!wcscmp(language::translated(ru),en));
+    float a=4,b=20,u=32,vEnd=64;
+    clipGlyph(a,b,u,vEnd,6,18,true);
+    assert(a==6 && b==18 && u==36 && vEnd==60);
+    a=0; b=64; u=0; vEnd=16;
+    clipGlyph(a,b,u,vEnd,0,64,true);
+    assert(u==.5f && vEnd==15.5f);
+    page=L"SHBigInkFont_PageA_New";
+    Tile ink{10,0,40,54,204,85,219,112,0,nullptr,0};
+    alignInk(ink);
+    assert(ink.x==10 && ink.right==40 && ink.u==205 && ink.u2==220);
+    page=L"Texture1";
+    alignInk(ink);
+    assert(ink.u==205 && ink.u2==220);
+    copyFrame=moviePixels;
+    DWORD movieSize[]={80,60};
+    Surface movieTarget{};
+    movieTarget.width=320; movieTarget.height=240;
+    assert(blitMovie(movieSize,&movieTarget) && scale::video);
+    auto cached=scale::video;
+    assert(blitMovie(movieSize,&movieTarget) && scale::video==cached);
+    CHECK(v->Reset(d,&p));
+    assert(!scale::video);
+    auto hardware=scale::limits;
+    scale::limits={640,480};
+    scale::percent=400;
+    CHECK(v->BeginScene(d));
+    assert(scale::percent==200 && scale::bound && scale::large.Width==640);
+    CHECK(v->EndScene(d));
+    scale::limits.height=299;
+    CHECK(v->BeginScene(d));
+    assert(scale::percent==100 && !scale::bound && !scale::color);
+    CHECK(v->EndScene(d));
+    scale::load();
+    assert(scale::percent==100);
+    DeleteFileW(settings);
+    settings[0]=0;
+    scale::limits=hardware;
+
+    for(int factor : {100,125,150,175,200,225,250,275,300,325,350,375,350,100,400,
+                      125,175,200,275,400,125,175,200,400}) {
+        scale::percent=factor;
+        CHECK(v->BeginScene(d));
+        assert(scale::bound==(factor!=100));
+        assert(bool(scale::intermediate)==(factor>200));
+        D3DVIEWPORT9 vp{0,0,p.BackBufferWidth,p.BackBufferHeight,0,1}, actual{};
+        CHECK(v->SetViewport(d,&vp));
+        CHECK(scale::original.GetViewport(d,&actual));
+        assert(actual.Width==scale::pixels(vp.Width) && actual.Height==scale::pixels(vp.Height));
+        CHECK(v->GetViewport(d,&actual));
+        assert(actual.Width==vp.Width && actual.Height==vp.Height);
+        if(factor==200) {
+            scale::Target *bb=nullptr,*z=nullptr,*small=nullptr;
+            CHECK(v->GetRenderTarget(d,0,&bb));
+            CHECK(v->GetDepthStencilSurface(d,&z));
+            assert(bb==scale::back && z==scale::z);
+            CHECK(v->CreateRenderTarget(d,64,64,p.BackBufferFormat,D3DMULTISAMPLE_NONE,0,FALSE,&small,nullptr));
+            CHECK(v->SetDepthStencilSurface(d,nullptr));
+            CHECK(v->SetRenderTarget(d,0,small));
+            D3DVIEWPORT9 sub{0,0,64,64,0,1};
+            CHECK(v->SetViewport(d,&sub));
+            CHECK(scale::original.GetViewport(d,&actual));
+            assert(actual.Width==64 && !scale::bound);
+            CHECK(v->SetRenderTarget(d,0,bb));
+            CHECK(v->SetDepthStencilSurface(d,z));
+            CHECK(scale::original.GetViewport(d,&actual));
+            assert(actual.Width==2*vp.Width && scale::bound);
+            scale::drop(small); scale::drop(z); scale::drop(bb);
+        }
+        CHECK(v->Clear(d,0,nullptr,D3DCLEAR_TARGET|D3DCLEAR_ZBUFFER,0xff000000,1,0));
+        D3DRECT one{0,0,1,1};
+        CHECK(scale::original.Clear(d,1,&one,D3DCLEAR_TARGET,0xffffffff,1,0));
+        D3DRECT edge{LONG(vp.Width-1),LONG(vp.Height-1),LONG(vp.Width),LONG(vp.Height)};
+        CHECK(v->Clear(d,1,&edge,D3DCLEAR_TARGET,0xffffffff,1,0));
+        CHECK(v->EndScene(d));
+        if(factor!=100) {
+            assert(scale::color && scale::depth);
+            v->AddRef(d);
+            v->Release(d);
+            assert(scale::color && scale::depth);
+        }
+        scale::Target *bb=nullptr,*read=nullptr;
+        CHECK(v->GetBackBuffer(d,0,0,D3DBACKBUFFER_TYPE_MONO,&bb));
+        CHECK(v->CreateOffscreenPlainSurface(d,vp.Width,vp.Height,p.BackBufferFormat,D3DPOOL_SYSTEMMEM,&read,nullptr));
+        CHECK(v->GetRenderTargetData(d,bb,read));
+        D3DLOCKED_RECT data{};
+        CHECK(read->lpVtbl->LockRect(read,&data,nullptr,D3DLOCK_READONLY));
+        auto bytes=static_cast<Byte*>(data.pBits);
+        printf("%d%% %lux%lu: first pixel %u\n",factor,vp.Width,vp.Height,*bytes);
+        if(factor>200) {
+            double weight=1.5-factor/400.0;
+            assert(std::abs(*bytes-255*weight*weight/4)<3);
+        }
+        if(factor==200) assert(*bytes>=62 && *bytes<=66);
+        if(factor==125) assert(*bytes>=192 && *bytes<=198);
+        if(factor==175) assert(*bytes>=97 && *bytes<=103);
+        if(factor==150) assert(*bytes>=140 && *bytes<=146);
+        if(factor==100) assert(*bytes==255);
+        assert(bytes[(vp.Height-1)*data.Pitch+(vp.Width-1)*4]>0);
+        CHECK(read->lpVtbl->UnlockRect(read));
+        scale::drop(read); scale::drop(bb);
+        if(factor==400 && vp.Width<1920) {
+            p.BackBufferWidth=vp.Width==320 ? 427 : 1920;
+            if(p.BackBufferWidth==1920) p.BackBufferHeight=1080;
+            CHECK(v->Reset(d,&p));
+            assert(!scale::color && !scale::depth && !scale::intermediate);
+        }
+    }
+    assert(!v->Release(d));
+    api->lpVtbl->Release(api);
+    DestroyWindow(window);
+}
