@@ -1,4 +1,4 @@
-# Shrek 2 Widescreen ASI 3.9
+# Shrek 2 Widescreen ASI 4.0
 
 A 32-bit native plugin for the KnowWonder PC release of Shrek 2 (2004). Use the game's Direct3D renderer. The ASI runs at launch and keeps the original game binaries and Unreal package intact.
 
@@ -12,7 +12,7 @@ A 32-bit native plugin for the KnowWonder PC release of Shrek 2 (2004). Use the 
 4. On Wine or Proton, use `WINEDLLOVERRIDES="winmm,d3d8=n,b"` so that both DLLs load. In Faugus, put the setting on its own line in Launch Arguments before any existing commands. Merge with other DLL overrides if needed. Windows needs no launch setting.
 5. Launch normally. The default is borderless fullscreen at the desktop resolution. In all three modes, use **Options → Video → Resolution → Apply Changes → Keep Settings**. Use **Back** or **Escape** to leave Options.
 
-After updating the ASI, fully quit and relaunch the game. Check the newest launch block in `System/Shrek2Widescreen.log` for `Shrek2Widescreen ASI 3.9`.
+After updating the ASI, fully quit and relaunch the game. Check the newest launch block in `System/Shrek2Widescreen.log` for `Shrek2Widescreen ASI 4.0`.
 
 The plugin accepts different `game.exe` builds but still checks `Core.dll`, `Engine.dll`, `GUI.dll`, `D3DDrv.dll` and `SHGame.u`. A different language executable must use compatible engine files and imports. For the separate Russian retail build, import its assets as described below instead of replacing the engine. Check `System/Shrek2Widescreen.log` for activation or a mismatch.
 
@@ -142,7 +142,7 @@ The change takes effect immediately and saves to `System/Shrek2Widescreen.ini`. 
 
 - Slider tracks and handles keep their border proportions above 1080p. Menu text clips to its visible control, including at 800×600. Hidden video driver labels no longer appear on the Russian options page.
 - Water and flowers use the original geometry again. The 3.3.2 adjustment exposed permanent seams. Reversed depth (below) removes flicker caused by limited depth precision. Surfaces that truly share a plane can still flicker.
-- Depth uses a reversed 32-bit float buffer to reduce z-fighting, especially at a distance. This needs a GPU driver that supports `D32F_LOCKABLE`. Otherwise, or with `UseStencil=True`, the original depth buffer stays in use. The log reports which one is active. See [how it works](depth.md).
+- Depth is reversed to reduce z-fighting, especially at a distance, using the best format the GPU driver offers: 32-bit float, 24-bit float, or the game's own. The improvement needs a format the driver stores as float. Surfaces that share a plane can still flicker. If you see a graphics problem, set `ReversedDepth=0` under `[Video]` in `System/Shrek2Widescreen.ini` and restart to compare. The log reports which buffer is active. See [how it works](depth.md).
 
 - The Direct3D menu checks 43 candidate sizes against the device and color depth. Software mode retains the original list. The legacy MaxResWidth clamp is skipped.
 - The perspective camera keeps the original vertical framing and expands the horizontal view. The book and menu controls remain centered. The cursor moves across the full display.

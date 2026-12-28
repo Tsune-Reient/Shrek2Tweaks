@@ -49,21 +49,22 @@ Engine keeps its original matrices and near/far values, which it also uses for c
 
 | Call | Change |
 | --- | --- |
-| CreateDevice, Reset | Request `D32F_LOCKABLE`. Retry with the game's format on failure. |
+| CreateDevice, Reset | Request `D32F_LOCKABLE`, then `D24FS8`, then the game's own format. |
 | SetTransform(PROJECTION) | Replace `z` with `w - z`. This must happen before rounding; flipping a stored value recovers nothing. |
 | Clear | Clear depth to `1 - z`, so the farthest value is 0. |
 | SetRenderState(ZFUNC) | Swap less and greater. |
 | SetRenderState(DEPTHBIAS) | Apply as an offset in the projection. Constant bias on a float buffer can shrink with distance. |
-| Surface GetDesc | Report `D24X8`. d3d8to9 derives its ZBIAS scale from the format. |
+| Surface GetDesc | Report the integer equivalent, `D24X8` or `D24S8`. d3d8to9 derives its ZBIAS scale from the format. |
 
 These must change together. The render scale depth surface uses the same float format.
 
 ## Limits
 
 - d3d8to9 is required. Direct3D 8 has no float depth format, and the plugin has no Direct3D 9 calls to hook without it.
-- The driver must support `D32F_LOCKABLE`. Otherwise the original buffer stays in use.
-- `D32F_LOCKABLE` has no stencil. `UseStencil=True` or MSAA keeps the original buffer.
-- `D24FS8` is not used. DXVK implements it as an integer format, so reversing would gain nothing there.
+- `D32F_LOCKABLE` has no stencil or MSAA. With `UseStencil=True` the plugin starts from `D24FS8`.
+- Without either float format, the game's own format is reversed. That helps only if the driver stores it as float. DXVK does so on AMD, which has no 24-bit integer depth.
+- DXVK offers `D24FS8` only on Intel and stores it as an integer. Expect little or no improvement there.
+- Reversing on a true integer buffer has not been tested. It should match the original precision.
 - Surfaces on exactly the same plane can still flicker.
 
-`Shrek2Widescreen.log` reports `Depth buffer: reversed 32-bit float` or `Depth buffer: native`. Without the wrapper it reports `d3d8to9 is required` instead. To compare the two, close the game and toggle `UseStencil` under `[D3DDrv.D3DRenderDevice]` in `Documents/Shrek 2/game.ini`.
+`Shrek2Widescreen.log` has a `Depth buffer:` line: `reversed 32-bit float`, `reversed 24-bit float`, `reversed, game's format`, or `original`. Without the wrapper it reports `d3d8to9 is required` instead. To compare with the original, set `ReversedDepth=0` under `[Video]` in `System/Shrek2Widescreen.ini` and restart.

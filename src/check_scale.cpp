@@ -585,8 +585,9 @@ static void checkDepth(scale::Device* d) {
     assert(redWins(d,1,1,0,D3DCMP_EQUAL,false));
     int wrong=0;
     for(float z=2000;z<62000;z+=1500) wrong+=redWins(d,z,z+.25f);
-    printf("Depth: %s, %d of 40 surfaces 0.25 units apart sort wrongly\n",scale::reversed?"reversed float":"native",wrong);
-    if(scale::reversed) {
+    printf("Depth: %s format %d, %d of 40 surfaces 0.25 units apart sort wrongly\n",
+           scale::reversed?"reversed":"original",scale::depthFormat,wrong);
+    if(scale::reversed && scale::depthFormat==D3DFMT_D32F_LOCKABLE) {
         assert(!wrong);
         scale::Target* z=nullptr;
         D3DSURFACE_DESC desc{};
@@ -620,14 +621,28 @@ int main() {
     CHECK(api->lpVtbl->GetDeviceCaps(api,0,D3DDEVTYPE_HAL,&caps));
     assert(scale::limits.width==caps.MaxTextureWidth && scale::limits.height==caps.MaxTextureHeight);
     checkDepth(d);
-    // Stencil keeps the native buffer. Reset must switch cleanly both ways.
-    p.AutoDepthStencilFormat=D3DFMT_D24S8;
-    CHECK(v->Reset(d,&p));
-    assert(!scale::reversed && p.AutoDepthStencilFormat==D3DFMT_D24S8);
-    checkDepth(d);
-    p.AutoDepthStencilFormat=D3DFMT_D16;
-    CHECK(v->Reset(d,&p));
-    assert(p.AutoDepthStencilFormat==D3DFMT_D16);
+    auto reset=[&](D3DFORMAT format) {
+        p.AutoDepthStencilFormat=format;
+        CHECK(v->Reset(d,&p));
+        assert(scale::reversed==scale::reverseDepth && p.AutoDepthStencilFormat==format);
+        checkDepth(d);
+        return 0;
+    };
+    // Stencil must survive. Reset must switch cleanly between all choices.
+    if(reset(D3DFMT_D24S8)) return 1;
+    assert(scale::depthFormat!=D3DFMT_D32F_LOCKABLE);
+    // Pretend the 32-bit, then both float formats are missing.
+    auto formats=scale::floatFormats;
+    formats[0]=D3DFMT_UNKNOWN;
+    if(reset(D3DFMT_D24X8)) return 1;
+    formats[1]=D3DFMT_UNKNOWN;
+    if(reset(D3DFMT_D24X8)) return 1;
+    assert(scale::depthFormat==D3DFMT_D24X8);
+    formats[0]=D3DFMT_D32F_LOCKABLE; formats[1]=D3DFMT_D24FS8;
+    scale::reverseDepth=false;
+    if(reset(D3DFMT_D24X8)) return 1;
+    scale::reverseDepth=true;
+    if(reset(D3DFMT_D16)) return 1;
     scale::percent=200;
     checkDepth(d);
     scale::percent=100;

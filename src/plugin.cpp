@@ -1733,7 +1733,7 @@ void start() {
     if (!leaf || _wcsicmp(leaf+1,L"game.exe")) return;
     leaf[1]=0;
     if (swprintf(logPath,MAX_PATH,L"%lsShrek2Widescreen.log",root)<0) return;
-    log("Shrek2Widescreen ASI 3.9");
+    log("Shrek2Widescreen ASI 4.0");
     if(swprintf(settings,MAX_PATH,L"%lsShrek2Widescreen.ini",root)<0) return;
     scale::load();
     display::load();

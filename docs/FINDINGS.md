@@ -2,14 +2,14 @@
 
 ## Current status
 
-### 2026-12-28 — reversed depth, not deployed
+### 4.0 — 2026-12-28, reversed depth, not deployed
 
 `src/depth.hpp` reduces z-fighting with a reversed 32-bit float depth buffer. [How it works](depth.md). Stock depth is D24X8 (`D3DDrv` `100168D9`) with near 1 and far 65536 (`Core` `101CBF78`/`101CBF7C`).
 
 - **Why at the D3D9 layer.** D3DDrv never calls SetVertexShaderConstant, so projection (`10020C21`), ZFUNC (`1002003F`), ZBIAS (`100201D0`) and Clear (`1001A641`) cover all game depth. Engine near/far and matrices stay stock because culling and Deproject read them.
-- **Format.** Reversing a UNORM buffer gains nothing. DXVK implements `D24FS8` as UNORM, so only `D32F_LOCKABLE` is accepted. It has no stencil; `UseStencil=True` keeps the native buffer.
+- **Format.** Try `D32F_LOCKABLE`, then `D24FS8`, then the game's own. Reversing a UNORM buffer gains nothing. DXVK exposes `D24FS8` only on Intel and stores it as UNORM, but stores `D24X8` and `D24S8` as 32-bit float on AMD. `ReversedDepth=0` under `[Video]` restores the original.
 - **ZBIAS.** Constant bias on float depth can scale with the primitive's depth. It is applied as a projection offset instead, matching the stock distance. Surface GetDesc reports D24X8 because d3d8to9 picks its ZBIAS scale from the format.
-- **Evidence.** In `make test-scale`, surfaces 0.25 units apart from 2,000 to 60,500 units sorted wrongly in 26 of 40 native cases and none reversed, on WineD3D and DXVK (Radeon 780M). Side-by-side stock and patched cutscene captures of `1_Shreks_Swamp`, `10_Castle_Siege` and `6_Hamlet` (the last two at x2) showed no rendering differences beyond animation timing. No specific in-game flicker was reproduced and compared. Native Windows, NVIDIA and Intel remain unverified.
+- **Evidence.** In `make test-scale`, surfaces 0.25 units apart from 2,000 to 60,500 units sorted wrongly in 26 of 40 native cases and none reversed, on WineD3D and DXVK (Radeon 780M). Side-by-side stock and patched cutscene captures of `1_Shreks_Swamp`, `10_Castle_Siege` and `6_Hamlet` (the last two at x2) showed no rendering differences beyond animation timing. The harness also removes each float format in turn and covers stencil and `ReversedDepth=0`. The swamp intro rendered correctly with `UseStencil=True` and with `ReversedDepth=0`, both at x2. A true integer buffer was not tested. No specific in-game flicker was reproduced and compared. Native Windows, NVIDIA and Intel remain unverified.
 
 IDA comments: search for `[Shrek2 depth]` in `D3DDrv.dll.i64` and `Engine.dll.i64`.
 
