@@ -60,9 +60,10 @@ These must change together. The render scale depth surface uses the same float f
 
 ## Limits
 
-- Requires d3d8to9 and a driver with `D32F_LOCKABLE`. Otherwise the original buffer stays in use.
+- d3d8to9 is required. Direct3D 8 has no float depth format, and the plugin has no Direct3D 9 calls to hook without it.
+- The driver must support `D32F_LOCKABLE`. Otherwise the original buffer stays in use.
 - `D32F_LOCKABLE` has no stencil. `UseStencil=True` or MSAA keeps the original buffer.
 - `D24FS8` is not used. DXVK implements it as an integer format, so reversing would gain nothing there.
 - Surfaces on exactly the same plane can still flicker.
 
-`Shrek2Widescreen.log` reports `Depth buffer: reversed 32-bit float` or `Depth buffer: native`. To compare the two, close the game and toggle `UseStencil` under `[D3DDrv.D3DRenderDevice]` in `Documents/Shrek 2/game.ini`.
+`Shrek2Widescreen.log` reports `Depth buffer: reversed 32-bit float` or `Depth buffer: native`. Without the wrapper it reports `d3d8to9 is required` instead. To compare the two, close the game and toggle `UseStencil` under `[D3DDrv.D3DRenderDevice]` in `Documents/Shrek 2/game.ini`.

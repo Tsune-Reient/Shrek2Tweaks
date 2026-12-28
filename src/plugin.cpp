@@ -1632,7 +1632,7 @@ void hookScale(HMODULE wrapper) {
         scale::factory=reinterpret_cast<decltype(scale::factory)>(*slot);
         DWORD fn=DWORD(scale::init);
         if(!writeBytes(slot,&fn,sizeof fn)) log("Render scale: wrapper hook failed");
-    } else if(!slot) log("Render scale requires d3d8to9");
+    } else if(!slot) log("d3d8to9 is required: z-fighting fix and render scale are off. See README");
 }
 
 bool renderer(Byte* d) {
