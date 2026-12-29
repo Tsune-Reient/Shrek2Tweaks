@@ -2,9 +2,45 @@
 
 ## Current status
 
+### 4.0 — 2026-12-29, supersampling, controller focus and vine traversal
+
+**Installed ASI SHA-256:** `1517a3f958f4d33c927063500310a3ab27bf224d7529a036787af0cb3050dcce`. The build, runtime ZIP member and supported Faugus `Shrek 2/System` copy match. The installer preserved the INI and made `Widescreen backups/Shrek2Widescreen-20261229-161829.iLhkDV.backup`. The separate unsupported `Shrek 2 RU` installation was not updated in this pass. Use the hash, not the unchanged 4.0 banner.
+
+#### Supersampling and Sharpness
+
+- **Video → Advanced → Sharpness** is a separate field below Render Scale. At x1 the field is disabled, not removed; the saved strength takes effect again above x1. `[Video] Sharpness` accepts 0–100 in steps of ten. Missing or invalid values select 0.
+- `src/scale.hpp` keeps the ordinary reduction path at zero. `src/sharpen.hpp` resolves the final reduction into an output-sized texture, then draws a full-screen D3D9 quad. The `ps_3_0` shader adds the difference from four axial neighbors, weighted by strength and the square of one minus local peak RGB range. This attenuates halos at high contrast; it includes the HUD. It is not a vendor upscaler or temporal reconstruction.
+- Compilation uses the system `d3dcompiler_47.dll` on demand. The pass saves and restores device state. Failure logs `Sharpness unavailable; using ordinary render scale`, clears the runtime strength and falls back to the normal reduction without overwriting the saved preference. Account for the texture and shader in device cleanup.
+
+#### Input ownership and focus
+
+- Connection alone does not choose the prompt. Button edges and stick changes select gamepad input. Keyboard, mouse buttons, wheel and real mouse movement switch back. Ignore the pointer warp used to position native hover. `tutorial::keys` records the emitted label and both alternatives; `tutorial::live` updates copied subtitle rows, including a change to Sony labels. Camera Turn still uses the right stick. D-pad movement takes priority over analog movement. Quit remains assignable but is no longer the default for Back/Share/Create; existing explicit bindings are not reset.
+- `padMenu` uses the last rendered centers for four-way navigation. `pad::move` updates the GUI mouse coordinates and calls `LookUnderCursor` (vtable `+0x88`). This drives native save color and details, not just a painted selection. Hide both pointers during pad use. Only the setting name turns red, not the value. Accept opens an Advanced list or enters slider edit; Left/Right otherwise navigate. Slider changes are immediate; Accept or Cancel leaves edit mode.
+- **Wanted Posters:** the reported fault ended in `GUIComponet::MouseReleased` during `NativePreRender`. The exact crash was not reproduced. Replay did show a recreated `ShWantedPosterMenuGUIPage` with new button addresses and null hover at the previous thumbnail coordinates. `UGUIComponent::MouseReleased` continues accessing component state after OnClick, so a page-changing click is unsafe to assume stable. Dispatch the button delegate directly instead of synthesizing mouse release. Ignore Accept during the page turn or when focus is being acquired. Both `SHInGameMenuPosterPopUp` and `SHInGameWantedPoster` use `PosterBtn`, a full-screen target outside ordinary thumbnail navigation.
+- Rebuild focus from geometry, never an old widget pointer. Disabled thumbnails have state 4. Restore the previous center if available; otherwise choose the topmost enabled target, then leftmost on ties. Back remains when all posters are locked. The native hover alone did not give a visible thumbnail frame; draw gold around the hovered portrait bounds, leaving Back's own highlight intact.
+
+#### Vine state and reproduction
+
+- In the supported `KWGame.u`, export 5646 is `KWPawn.MountHanging`; its `Tick` (5632) and `MoveShimmy` (5455) handle traversal. `SHGame.ShimmyProp`'s `ShimmyIdleState`, `ShimmyShimmyState` and `ShimmyBounceState` animate the prop, not the player. Resolve the controlled pawn via `Engine.Controller.Pawn`. Core's `execGetStateName` reads `UObject +0x0C → FStateFrame +0x1C → StateNode`; compare the node itself to `KWGame.KWPawn.MountHanging`. This is a state check, not a map, actor name or subtitle check.
+- Only in that state, after radial deadzone normalization, suppress analog Y unless `abs(y) >= 0.75` and `3 * abs(x) <= abs(y)`. Preserve X, digital movement and look. `pc_dnk_SwampJShimmy_6` previously shared Turn. Its own Shimmy legend now identifies the left stick and D-pad, or the bound horizontal keyboard keys. The downward release hint remains MoveBackward.
+- In `1_Shreks_Swamp`, `SP_Shrek_Shimmy_Target` is near `(-13935,-1775,94)`. Replay reached `Mounting → MountHanging` near `(-14000,-1868,173)`. Rightward stick reports `(30000,-19000)` then `(30000,19000)` both yielded about `(0.84,0)` and moved Shrek to `(-13682,-2187,173)` without dropping. `(0,-32768)` returned him to `StateIdle` and Z fell to 48. The actual subtitle showed `LEFT STICK / D-PAD LEFT OR RIGHT`.
+
+#### Verification and local IDA handoff
+
+`make test test-layout test-scale SYSTEM="…/System"`, `make release` and integrity tests on both ZIPs passed. Checks cover the private menu hash and export, layouts, rendering, settings, input and prompt switching. Isolated Wine/Gamescope replays at 1280×720 with sound disabled used copied saves and a diagnostic input source, not shipped code. Gallery checks covered no unlocked posters, one and several, early and repeated Accept, Cancel, Back and restoration of the same thumbnail. These runs span successive builds. Physical controller feel, native Windows, the original crash timing, every hanging location and collecting a new poster during play remain unverified.
+
+Search regular comments for `[Shrek2 4.0 input]` in the local stock databases. Preferred VAs:
+
+| Database | Sites |
+| --- | --- |
+| `Core.dll.i64` | `0x10109FE0` GetStateFrame, `0x10132860` execGetStateName, `0x1013F8A0` execLocalize |
+| `GUI.dll.i64` | `0x100181C5` pre-render input, `0x100224E0` LookUnderCursor, `0x100199B0` and `0x10022B60` release path, `0x10023689` button centers, `0x1002683A` labels, `0x10024A00` sliders, `0x10021AFF` Advanced overlay, `0x10021B12` cursor |
+
+The ASI owns the shader and input changes. The stock modules are annotated, not patched on disk. Keep databases, diagnostic binaries and saves out of Git and release ZIPs.
+
 ### 4.0 — 2026-12-29, save loads, cutscene skips and controller input
 
-**Current ASI SHA-256:** `8808734b3691fa0e30169051e0df0582f10659cf1acf0c10abf06cdc893cc66f`. The build, runtime ZIP member and both Faugus `System/Shrek2Widescreen.asi` files match. The banner alone cannot distinguish the 4.0 builds. Earlier deployment headings below describe those builds at the time, not the current installation.
+**Previous ASI SHA-256:** `8808734b3691fa0e30169051e0df0582f10659cf1acf0c10abf06cdc893cc66f`. At that deployment the build, runtime ZIP member and both Faugus `System/Shrek2Widescreen.asi` files matched. The following observations refer to that build.
 
 | Installation | Observed status |
 | --- | --- |

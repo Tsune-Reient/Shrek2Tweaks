@@ -10,11 +10,12 @@ static void* __thiscall ownerClass(void* o) { return o; }
 static const wchar_t* __thiscall pageName(void*) { return page; }
 static void* __thiscall buttonStyle(void* c,const FStringView&) { return c; }
 static void __thiscall box(void*,void*,int,float,float,float,float) {}
-static int advancedState,hudState;
+static int advancedState,hudState,hudNameState;
 static bool hudHint;
 static void __thiscall caption(void*,void*,int state,float,float y,float,float,int,const wchar_t* s) {
     if(!wcscmp(s,L"ADVANCED")) advancedState=state;
     if(!wcscmp(s,L"Screen Edges")) hudState=state;
+    if(!wcscmp(s,L"HUD POSITION")) hudNameState=state;
     if(y>990 && wcsstr(s,L"HUD")) hudHint=true;
     if(!wcsncmp(s,L"x",1) || !wcscmp(s,L"ADVANCED")) wcscpy(label,s);
 }
@@ -23,7 +24,11 @@ static void checkPad() {
     assert(actions(XINPUT_GAMEPAD_A)==(1u<<Jump) && actions(lt)==(1u<<Jump));
     for(auto button:{XINPUT_GAMEPAD_X,XINPUT_GAMEPAD_B,int(rt)}) assert(actions(button)==(1u<<Attack));
     assert(actions(XINPUT_GAMEPAD_Y)==(1u<<Potion));
-    assert(actions(XINPUT_GAMEPAD_START)==(1u<<Pause) && actions(XINPUT_GAMEPAD_BACK)==(1u<<Quit));
+    assert(actions(XINPUT_GAMEPAD_START)==(1u<<Pause) && !actions(XINPUT_GAMEPAD_BACK));
+    assert(prompt(L"Jump")==L"A / LT" && prompt(L"Skip")==L"A / START");
+    sony=DualSense;
+    assert(prompt(L"Jump")==L"CROSS / L2" && prompt(bindings::potion)==L"TRIANGLE");
+    sony=None;
     assert(stick(-32768,0,7849).x==-1 && stick(0,32767,7849).y==1 && !stick(-7849,0,7849).x);
     auto diagonal=stick(32767,32767,8689);
     assert(std::abs(diagonal.x-.7071f)<.0001f && diagonal.x==diagonal.y);
@@ -33,6 +38,39 @@ static void checkPad() {
     assert(direction(p,100)==VK_UP && !direction(p,200) && direction(p,470)==VK_UP);
     p.wButtons=XINPUT_GAMEPAD_DPAD_RIGHT;
     assert(direction(p,480)==VK_RIGHT);
+    assert(movement(p,true).x==1 && movement(p,true).y==0);
+    p.wButtons=XINPUT_GAMEPAD_DPAD_DOWN|XINPUT_GAMEPAD_DPAD_LEFT;
+    assert(std::abs(movement(p,false).x+.7071f)<.0001f && movement(p,false).x==movement(p,false).y);
+    for(int sign:{-1,1}) {
+        p={};
+        p.sThumbLY=sign*20000;
+        assert(movement(p,false).y*sign>0 && movement(p,true).y==0);
+        p.sThumbLX=sign*21000;
+        assert(movement(p,true).x*sign>0 && movement(p,true).y==0);
+        p.sThumbLY=sign*32767;
+        assert(movement(p,true).y==0);
+        p.sThumbLX=1000;
+        assert(movement(p,true).y*sign>.99f);
+    }
+    p={};
+    observe(p);
+    assert(!pad::active);
+    p.sThumbRX=20000;
+    observe(p);
+    assert(pad::active);
+    mouseKeyboard();
+    observe(p);
+    assert(!pad::active);
+    p.wButtons=XINPUT_GAMEPAD_A;
+    observe(p);
+    assert(pad::active);
+    mouseKeyboard();
+    assert(!posterTarget(0,0));
+    targets={{127,535,false},{436,255,false},{354,355,false}};
+    assert(posterTarget(477,255)->x==436);
+    assert(posterTarget(354,354)->x==354);
+    targets.resize(1);
+    assert(posterTarget(477,255)->x==127);
     targets={{10,10,false},{100,10,false},{10,80,false}};
     assert(neighbor(10,10,1,0)==1 && neighbor(10,10,0,1)==2);
     std::reverse(targets.begin(),targets.end());
@@ -65,6 +103,11 @@ static void checkPad() {
     padButtons[0].select(Attack);
     pad::load();
     assert(actions(XINPUT_GAMEPAD_A)==(1u<<Attack));
+    assert(prompt(L"Jump")==L"LT" && prompt(L"Fire")==L"A / B / X / RT");
+    padButtons[11].select(Quit);
+    pad::load();
+    assert(actions(XINPUT_GAMEPAD_BACK)==(1u<<Quit));
+    padButtons[11].select(Unbound);
     padButtons[0].select(Jump);
     pad::load();
     assert(actions(XINPUT_GAMEPAD_A)==(1u<<Jump));
@@ -76,6 +119,14 @@ static void checkMenu() {
     checkPad();
     objectClass=ownerClass; materialName=pageName; getStyle=buttonStyle;
     drawStyle=box; drawCaption=caption;
+    OptionHover binding{396,538,228,false};
+    nativeHover=&binding;
+    drawOptionName(nullptr,nullptr,nullptr,0,252,215,134,27,0,L"HUD POSITION");
+    drawOptionValue(nullptr,nullptr,nullptr,1,396,215,284,27,0,L"Screen Edges");
+    assert(hudNameState==1 && hudState==0);
+    nativeHover=nullptr;
+    OptionHover arrow{676,689,269,false};
+    assert(arrow.matches(490,229,212,27) && !arrow.matches(250,229,212,27));
     alignas(4) Byte canvas[200]{}, vp[160]{}, slider[64]{}, controller[200]{};
     *reinterpret_cast<Byte**>(slider+0x30)=slider;
     *reinterpret_cast<Byte**>(slider+0x2c)=controller;
@@ -99,6 +150,35 @@ static void checkMenu() {
     }
     *reinterpret_cast<Byte**>(vp+0x70)=input;
     display::viewportPtr=vp;
+    tutorial::original=[](const wchar_t*,const wchar_t* id,const wchar_t*,const wchar_t*,int) {
+        if(!wcscmp(id,L"pc_dnk_SwampJShimmy_6")) return L"Use your left and right arrows to shimmy along the vine.";
+        if(!wcscmp(id,L"Localized_kn_0065")) return L"A";
+        return !wcscmp(id,L"Localized_kn_0032") ? L"Space" : L"Press your right mouse button to jump";
+    };
+    bindings::keys(input)[VK_SPACE]={L"Jump",5,5};
+    auto jumpHint=[] { return tutorial::localize(L"All",L"pc_dnk_SwampMove_6",L"HpDialog",L"int",0); };
+    std::wstring hint=jumpHint();
+    assert(hint==L"Press (SPACE) to jump");
+    XINPUT_GAMEPAD jump{};
+    jump.wButtons=XINPUT_GAMEPAD_A;
+    pad::observe(jump);
+    assert(!wcscmp(tutorial::live(hint.c_str()),L"Press (A / LT) to jump"));
+    pad::sony=pad::DualShock;
+    assert(!wcscmp(tutorial::live(hint.c_str()),L"Press (CROSS / L2) to jump"));
+    hint=jumpHint();
+    assert(hint==L"Press (CROSS / L2) to jump");
+    pad::mouseKeyboard();
+    assert(!wcscmp(tutorial::live(hint.c_str()),L"Press (SPACE) to jump"));
+    bindings::keys(input)['A']={L"StrafeLeft",11,11};
+    hint=tutorial::localize(L"All",L"pc_dnk_SwampJShimmy_6",L"HpDialog",L"int",0);
+    assert(hint==L"Use (A) to shimmy along the vine.");
+    pad::observe(jump);
+    assert(!wcscmp(tutorial::live(hint.c_str()),L"Use (LEFT STICK / D-PAD LEFT OR RIGHT) to shimmy along the vine."));
+    pad::mouseKeyboard();
+    bindings::keys(input)['A']={};
+    pad::sony=pad::None;
+    tutorial::original=nullptr;
+    tutorial::legends.clear();
     for(Byte code:{VK_CONTROL,'P'+0}) {
         bindings::keys(input)[code]={bindings::potion,21,21};
         Byte k=code;
@@ -275,7 +355,44 @@ static void checkMenu() {
     Byte esc=VK_ESCAPE;
     assert(hudInput(controller,&esc,&up) && !advanced);
     showPage(Video);
-    assert(choices.size()==8);
+    scale::percent=100;
+    assert(!sharpOption.enabled());
+    scale::percent=200;
+    advanced=true;
+    draw(slider,canvas);
+    assert(sharpOption.enabled() && sharpOption.x==r.x && sharpOption.y>r.y);
+    assert(choices.back()->y+choices.back()->h<1080*.77f);
+    pad::active=true;
+    focus=0;
+    padFocus(0,1);
+    assert(choices[focus]==&option);
+    padFocus(1,0);
+    assert(choices[focus]==&renderOption && scale::percent==200);
+    padFocus(0,1);
+    assert(choices[focus]==&sharpOption);
+    padFocus(0,-1);
+    assert(choices[focus]==&renderOption);
+    padFocus(-1,0);
+    assert(choices[focus]==&option && edges);
+    draw(slider,canvas);
+    assert(cursorMask==2 && hudNameState==1 && hudState==0);
+    pad::mouseKeyboard();
+    draw(slider,canvas);
+    assert(cursorMask!=2);
+    auto clickSharp=[&](float y) {
+        *reinterpret_cast<float*>(controller+0xac)=sharpOption.x+12;
+        *reinterpret_cast<float*>(controller+0xb0)=y;
+        assert(hudInput(controller,&key,&press) && hudInput(controller,&key,&up));
+    };
+    clickSharp(sharpOption.y+10);
+    assert(sharpOption.open);
+    clickSharp(sharpOption.top()+sharpOption.inset+5.5f*sharpOption.line);
+    assert(scale::sharpness==50 && !sharpOption.open);
+    scale::sharpness=0;
+    scale::load();
+    assert(scale::sharpness==50);
+    sharpOption.select(0);
+    leaveAdvanced();
     wchar_t game[MAX_PATH],user[MAX_PATH];
     assert(GetTempFileNameW(path,L"s2g",0,game));
     assert(GetTempFileNameW(path,L"s2u",0,user));
@@ -751,6 +868,36 @@ int main() {
     settings[0]=0;
     scale::limits=hardware;
 
+    for(int factor:{100,200,400}) {
+        scale::percent=factor;
+        scale::sharpness=100;
+        CHECK(v->BeginScene(d));
+        CHECK(v->Clear(d,0,nullptr,D3DCLEAR_TARGET,0xff606060,1,0));
+        D3DRECT right{160,0,320,240};
+        CHECK(v->Clear(d,1,&right,D3DCLEAR_TARGET,0xffa0a0a0,1,0));
+        CHECK(v->SetRenderState(d,D3DRS_COLORWRITEENABLE,1));
+        CHECK(v->EndScene(d));
+        DWORD mask;
+        CHECK(v->GetRenderState(d,D3DRS_COLORWRITEENABLE,&mask));
+        assert(mask==1 && scale::sharpness==100);
+        CHECK(v->SetRenderState(d,D3DRS_COLORWRITEENABLE,15));
+        scale::Target *bb=nullptr,*read=nullptr;
+        CHECK(v->GetBackBuffer(d,0,0,D3DBACKBUFFER_TYPE_MONO,&bb));
+        CHECK(v->CreateOffscreenPlainSurface(d,320,240,p.BackBufferFormat,D3DPOOL_SYSTEMMEM,&read,nullptr));
+        CHECK(v->GetRenderTargetData(d,bb,read));
+        D3DLOCKED_RECT data{};
+        CHECK(read->lpVtbl->LockRect(read,&data,nullptr,D3DLOCK_READONLY));
+        auto row=static_cast<Byte*>(data.pBits)+120*data.Pitch;
+        assert(row[0]==96 && row[319*4]==160);
+        int delta=factor==100 ? 0 : 9;
+        assert(std::abs(row[159*4]-(96-delta))<=1 && std::abs(row[160*4]-(160+delta))<=1);
+        CHECK(read->lpVtbl->UnlockRect(read));
+        scale::drop(read); scale::drop(bb);
+    }
+    CHECK(v->Reset(d,&p));
+    assert(!scale::resolved && !scale::sharpenShader);
+    scale::sharpness=0;
+
     for(int factor : {100,125,150,175,200,225,250,275,300,325,350,375,350,100,400,
                       125,175,200,275,400,125,175,200,400}) {
         scale::percent=factor;
@@ -820,6 +967,10 @@ int main() {
             assert(!scale::color && !scale::depth && !scale::intermediate);
         }
     }
+    scale::sharpness=50;
+    CHECK(v->BeginScene(d));
+    CHECK(v->EndScene(d));
+    assert(scale::resolved && scale::sharpenShader);
     assert(!v->Release(d));
     api->lpVtbl->Release(api);
     DestroyWindow(window);

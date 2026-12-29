@@ -184,7 +184,11 @@ _finishGui:
     call _drawAdvanced
     add esp,8
     popad
+    cmp BYTE PTR [_cursorMask],2
+    je 1f
     test BYTE PTR [edi+0x154],4
+    ret
+1:  test BYTE PTR [_cursorMask],2
     ret
 
 # UGUITabControl::Draw passes the active panel in ECX and canvas in EBX.

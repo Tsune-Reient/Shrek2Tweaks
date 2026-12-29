@@ -5,6 +5,7 @@
 #include <xinput.h>
 #include <shlobj.h>
 #include <d3d9.h>
+#include <d3dcompiler.h>
 #include <bcrypt.h>
 #include <algorithm>
 #include <cstdio>
@@ -384,13 +385,14 @@ drawCard(Byte* c,void*,void* mat,float x,float y,float w,float h,float u,float v
     canvasTile(c,mat,x,y,w,h,u,v,us,vs,z,tint,fog);
 }
 
+namespace tutorial { const wchar_t* live(const wchar_t*); }
 using WrappedPrint = void (__thiscall *)(Byte*,int,int*,int*,void*,float,float,int,const wchar_t*);
 WrappedPrint wrappedPrint;
 void __fastcall __attribute__((force_align_arg_pointer))
 printText(Byte* canvas,void*,int style,int* width,int* height,void* font,
           float sx,float sy,int center,const wchar_t* text) {
     sx*=textScale(canvas); sy*=textScale(canvas);
-    text=language::translated(text);
+    text=tutorial::live(language::translated(text));
     Line line(canvas,font,text,false);
     font=line.face;
     auto p=reinterpret_cast<float*>(canvas+0x38);
@@ -882,7 +884,6 @@ using GetClass = void* (__thiscall *)(void*);
 struct FStringView {const wchar_t* data; int size,capacity;};
 namespace tutorial { bool skipBook(); }
 #include "bindings.hpp"
-#include "tutorial.hpp"
 using GetStyle = void* (__thiscall *)(void*,const FStringView&);
 using DrawStyle = void (__thiscall *)(void*,void*,int,float,float,float,float);
 using DrawCaption = void (__thiscall *)(void*,void*,int,float,float,float,float,int,const wchar_t*);
@@ -903,13 +904,15 @@ struct HudOption {
 };
 
 #include "gamepad.hpp"
-enum Setting { Mode, RefreshRate, Hud, Scale, TextLanguage, VoiceLanguage, Typeface, SkipMovies, SkipBook,
+#include "tutorial.hpp"
+enum Setting { Mode, RefreshRate, Hud, Scale, Sharpness, TextLanguage, VoiceLanguage, Typeface, SkipMovies, SkipBook,
                Sensitivity, PadLink, Extra, PadButton=Extra+advancedConfig::count };
 struct Choice : HudOption {
     int setting;
     explicit Choice(int id=Extra):setting(id) {}
     bool enabled() const {
         if(setting==RefreshRate) return display::mode==display::fullscreen;
+        if(setting==Sharpness) return scale::device && scale::percent>100;
         return setting!=Scale || scale::device;
     }
     int selected() const {
@@ -923,6 +926,7 @@ struct Choice : HudOption {
         if(setting==Mode) return display::mode;
         if(setting==RefreshRate) return display::rateIndex();
         if(setting==Hud) return edges ? 0 : 1;
+        if(setting==Sharpness) return scale::sharpness/10;
         return (scale::percent-100)/scale::step;
     }
     void select(int item) {
@@ -958,7 +962,8 @@ struct Choice : HudOption {
             edges=item==0;
             if(!WritePrivateProfileStringW(L"HUD",L"Position",edges?L"Screen Edges":L"Centered",settings))
                 log("Unable to save HUD position");
-        } else scale::select(100+item*scale::step);
+        } else if(setting==Sharpness) scale::setSharpness(item*10);
+        else scale::select(100+item*scale::step);
     }
     int pending=-1;
     void toggle() {
@@ -1063,7 +1068,7 @@ struct Choice : HudOption {
         return true;
     }
 };
-Choice modeButton{Mode},rateButton{RefreshRate},option{Hud},renderOption{Scale};
+Choice modeButton{Mode},rateButton{RefreshRate},option{Hud},renderOption{Scale},sharpOption{Sharpness};
 Choice textLanguage{TextLanguage},voiceLanguage{VoiceLanguage},typeface{Typeface};
 Choice skipMovies{SkipMovies},skipBook{SkipBook};
 Choice extra[advancedConfig::count];
@@ -1090,6 +1095,10 @@ void showPage(Page page) {
         extra[i].setting=Extra+i;
         extra[i].setCount(fields[i].count());
         choices.push_back(&extra[i]);
+        if(page==Video && i==0) {
+            sharpOption.setCount(11);
+            choices.push_back(&sharpOption);
+        }
     }
     if(page==Controls) {
         skipMovies.setCount(2);
@@ -1126,17 +1135,54 @@ void leaveAdvanced() {
     keyboardFocus=false;
 }
 
+// Native tabs draw their labels before the corresponding values. The Game
+// bindings have the label on the left; other fields have it directly above.
+struct OptionHover {
+    float left,x,y;
+    bool matched;
+    bool matches(float l,float t,float w,float h) const {
+        if(w<=0 || h<=0) return false;
+        if(y>=t && y<t+h) return left>=l+w && left<l+w+h;
+        return x>=l && x<l+w && y>=t+h && y<t+2*h;
+    }
+};
+OptionHover* nativeHover;
+void __fastcall drawOptionName(void* style,void*,Byte* canvas,int state,float x,float y,float w,float h,
+                               int align,const wchar_t* caption) {
+    if(nativeHover && state!=4 && nativeHover->matches(x,y,w,h)) {
+        nativeHover->matched=true;
+        state=1;
+    }
+    drawCaption(style,canvas,state,x,y,w,h,align,caption);
+}
+void __fastcall drawOptionValue(void* style,void*,Byte* canvas,int state,float x,float y,float w,float h,
+                                int align,const wchar_t* caption) {
+    if(nativeHover && nativeHover->matched && state==1) state=0;
+    drawCaption(style,canvas,state,x,y,w,h,align,caption);
+}
+
 // Keep the real book, tabs and Back button. Run the Video tab's normal draw
 // for its current font, style and arrow, suppressing just that tab's tiles.
 extern "C" void __attribute__((force_align_arg_pointer))
 drawTab(Byte* panel,Byte* canvas) {
     auto table=*reinterpret_cast<void***>(panel);
     using Draw=void (__thiscall *)(Byte*,Byte*);
-    if(advanced && objectClass && materialName) {
-        auto page=materialName(objectClass(panel));
-        hideVideoTiles=pageFor(page)>=0;
+    OptionHover hover{};
+    if(objectClass && materialName && pageFor(materialName(objectClass(panel)))>=0) {
+        hideVideoTiles=advanced;
+        auto controller=*reinterpret_cast<Byte**>(panel+0x2c);
+        if(!advanced && controller) {
+            // LookUnderCursor's current component, not the mouse's position
+            // within it. Hovering the far edge must select the same caption.
+            if(auto widget=*reinterpret_cast<Byte**>(controller+0x10c)) {
+                auto b=reinterpret_cast<float*>(widget+0xa8);
+                hover={b[0],(b[0]+b[2])/2,(b[1]+b[3])/2,false};
+                nativeHover=&hover;
+            }
+        }
     }
     reinterpret_cast<Draw>(table[0x70/4])(panel,canvas);
+    nativeHover=nullptr;
     hideVideoTiles=false;
 }
 extern "C" int __attribute__((force_align_arg_pointer))
@@ -1218,12 +1264,48 @@ hudInput(Byte* controller,Byte* key,Byte* action,float* delta=nullptr) {
     return 1;
 }
 
+void padFocus(int dx,int dy) {
+    int n=int(choices.size());
+    if(!n) return;
+    keyboardFocus=true;
+    if(dx) {
+        int next=focus^1;
+        if(next<n && choices[next]->enabled()) focus=next;
+    } else {
+        int rows=(n+1)/2;
+        for(int i=1;i<=rows;++i) {
+            int next=2*((focus/2+rows+dy*i)%rows)+(focus%2);
+            if(next<n && choices[next]->enabled()) { focus=next; break; }
+        }
+    }
+}
+
+bool posterGallery;
+void posterFrame(Byte* controller,Byte* canvas) {
+    auto hot=*reinterpret_cast<Byte**>(controller+0x10c);
+    if(!hot || hot[0x34]!=1 || !canvasTile || !textureClass || !findObject) return;
+    auto b=reinterpret_cast<float*>(hot+0xa8);
+    if(b[3]-b[1]<=b[2]-b[0]) return; // Back has its own hover style.
+    auto white=findObject(textureClass(),nullptr,L"Engine.WhiteSquareTexture",0);
+    if(!white) return;
+    float line=std::max(2.f,textScale(canvas)*3);
+    auto edge=[&](float x,float y,float w,float h) {
+        canvasTile(canvas,white,x,y,w,h,0,0,1,1,0,{{1,.8f,.12f,1}},{});
+    };
+    float w=b[2]-b[0],h=b[3]-b[1];
+    edge(b[0]-line,b[1]-line,w+2*line,line);
+    edge(b[0]-line,b[3],w+2*line,line);
+    edge(b[0]-line,b[1],line,h);
+    edge(b[2],b[1],line,h);
+}
+
 // Before GUI PreDraw: use last frame's button centers, never retain page objects.
 extern "C" void __attribute__((force_align_arg_pointer))
 padMenu(Byte* controller,Byte* canvas,Byte* vp) {
     using namespace pad;
     int count=*reinterpret_cast<int*>(controller+0x54);
     struct Clear { ~Clear(){ targets.clear(); } } clear;
+    posterGallery=false;
     if(count<=0 || !nativeKey || !objectClass || !materialName) return;
     auto page=(*reinterpret_cast<Byte***>(controller+0x50))[count-1];
     if(!page) return;
@@ -1231,7 +1313,11 @@ padMenu(Byte* controller,Byte* canvas,Byte* vp) {
     WORD bits=mask(p),press=bits&~previous;
     previous=bits;
     Byte dir=direction(p,GetTickCount());
-    if(!press && !dir) return;
+    if(!active) return;
+    auto type=materialName(objectClass(page));
+    posterGallery=!_wcsicmp(type,L"ShWantedPosterMenuGUIPage");
+    bool fullPoster=!_wcsicmp(type,L"SHInGameMenuPosterPopUp") || !_wcsicmp(type,L"SHInGameWantedPoster");
+    if(!posterGallery && !fullPoster && !press && !dir) return;
     auto tap=[&](Byte code){
         Byte action=1;
         nativeKey(controller,&code,&action,0);
@@ -1242,7 +1328,34 @@ padMenu(Byte* controller,Byte* canvas,Byte* vp) {
     float x=*reinterpret_cast<float*>(controller+0xac),y=*reinterpret_cast<float*>(vp+0x44);
     int dx=(dir==VK_RIGHT)-(dir==VK_LEFT),dy=(dir==VK_DOWN)-(dir==VK_UP);
     int shoulder=bool(press&XINPUT_GAMEPAD_RIGHT_SHOULDER)-bool(press&XINPUT_GAMEPAD_LEFT_SHOULDER);
-    auto type=materialName(objectClass(page));
+    auto hot=*reinterpret_cast<Byte**>(controller+0x10c);
+    // A poster click can replace the page. MouseReleased continues using
+    // the old component after OnClick, so dispatch the delegate directly.
+    if(fullPoster) {
+        if(!findObject || !click) return;
+        auto button=field(page,type,L"PosterBtn");
+        if(!button || button[0x34]==4) return;
+        if(hot!=button) move(controller,vp,width,x,y);
+        if(press&(XINPUT_GAMEPAD_A|XINPUT_GAMEPAD_B|XINPUT_GAMEPAD_START)) click(button,button);
+        return;
+    }
+    if(posterGallery && (!hot || hot==page || hot[0x34]!=1)) {
+        if(auto target=posterTarget(x,y)) move(controller,vp,width,target->x,target->y);
+        if(press&XINPUT_GAMEPAD_A) return;
+    }
+    if(!press && !dir) return;
+    if(press&XINPUT_GAMEPAD_A) {
+        if(posterGallery) {
+            if(click && hot && hot[0x34]==1 && *reinterpret_cast<Byte**>(hot+0x30)==page) click(hot,hot);
+            return;
+        }
+        if(!_wcsicmp(type,L"ShInGameMenuGUIPage")) return; // page turn
+        if(!_wcsicmp(type,L"ShInGameMenuControls") && hot && findObject && click &&
+           hot==field(page,type,L"btnWanterPoster")) {
+            click(hot,hot);
+            return;
+        }
+    }
     bool potion=!_wcsicmp(type,L"SHPotionSelectMenu"),shop=!_wcsicmp(type,L"DriveThroughMenu");
     if((press&XINPUT_GAMEPAD_B) && click && findObject && isA) {
         static auto dialog=findObject(nullptr,nullptr,L"SHGame.SHPageYesNo",0);
@@ -1288,6 +1401,18 @@ padMenu(Byte* controller,Byte* canvas,Byte* vp) {
             return;
         }
     }
+    bool slider=!advanced && !hudListVisible && std::any_of(targets.begin(),targets.end(),
+        [&](const Point& t){ return t.slider && t.centered(x,y); });
+    if(!slider) editingSlider=false;
+    if(editingSlider) {
+        if(press&(XINPUT_GAMEPAD_A|XINPUT_GAMEPAD_B|XINPUT_GAMEPAD_START)) editingSlider=false;
+        else if(dx) tap(dir);
+        return;
+    }
+    if(slider && (press&XINPUT_GAMEPAD_A)) {
+        editingSlider=requestFocus=true;
+        return;
+    }
     if(press&(XINPUT_GAMEPAD_B|XINPUT_GAMEPAD_START)) return tap(VK_ESCAPE);
     if(shoulder && hudOptionActive && !hudListVisible && tabId>=0) {
         // Book order is Game, Video, Sound, unlike the Page enum.
@@ -1298,13 +1423,16 @@ padMenu(Byte* controller,Byte* canvas,Byte* vp) {
         return tap(1);
     }
     if(advanced || hudListVisible) {
+        if(advanced) {
+            keyboardFocus=true;
+            if(dir && std::none_of(choices.begin(),choices.end(),[](Choice* c){return c->open;}))
+                return padFocus(dx,dy);
+        }
         if(press&XINPUT_GAMEPAD_A) return tap(VK_RETURN);
         if(dir) tap(dir);
         return;
     }
     if(press&XINPUT_GAMEPAD_A) return tap(1);
-    if(dx) for(auto& t:targets)
-        if(t.slider && std::abs(t.x-x)<3 && std::abs(t.y-y)<3) return tap(dir);
     if((!shoulder && !dir) || targets.empty()) return;
     int next=navigate(x,y,dx,dy,shoulder,width,height);
     auto target=targets[next];
@@ -1314,13 +1442,22 @@ padMenu(Byte* controller,Byte* canvas,Byte* vp) {
 extern "C" void __fastcall __attribute__((force_align_arg_pointer))
 drawSliderCaption(void* style,Byte* slider,Byte* canvas,int state,float x,float y,float w,float h,
                   int align,const wchar_t* caption) {
-    drawCaption(style,canvas,state,x,y,w,h,align,caption);
-    if(pad::connected && !advanced && state!=4) {
-        auto bounds=reinterpret_cast<float*>(slider+0xa8);
-        pad::targets.push_back({(bounds[0]+bounds[2])/2,(bounds[1]+bounds[3])/2,true});
-    }
-    auto owner=*reinterpret_cast<void**>(slider+0x30);
     auto controller=*reinterpret_cast<Byte**>(slider+0x2c);
+    if(pad::connected && !advanced && slider[0x34]!=4) {
+        auto b=reinterpret_cast<float*>(slider+0xa8);
+        pad::Point target{(b[0]+b[2])/2,(b[1]+b[3])/2,true};
+        pad::targets.push_back(target);
+        if(pad::active && controller && target.centered(*reinterpret_cast<float*>(controller+0xac),
+                                                   *reinterpret_cast<float*>(controller+0xb0))) {
+            // Clicking the track would change its value before the first arrow.
+            if(pad::editingSlider && pad::requestFocus && pad::focusSlider) {
+                pad::requestFocus=false;
+                pad::focusSlider(slider,slider);
+            }
+        }
+    }
+    drawCaption(style,canvas,state,x,y,w,h,align,caption);
+    auto owner=*reinterpret_cast<void**>(slider+0x30);
     if(!controller || !owner || !objectClass || !materialName || !getStyle) return;
     auto page=materialName(objectClass(owner));
     int id=pageFor(page);
@@ -1354,7 +1491,9 @@ drawSliderCaption(void* style,Byte* slider,Byte* canvas,int state,float x,float 
 extern "C" void __attribute__((force_align_arg_pointer))
 drawAdvanced(Byte* controller,Byte* canvas) {
     display::menuVisible=*reinterpret_cast<int*>(controller+0x54)>0;
-    cursorMask=display::mode==display::borderless ? 0 : 1;
+    cursorMask=pad::active ? 2 : display::mode==display::borderless ? 0 : 1;
+    if(pad::active && display::menuVisible && GetForegroundWindow()==display::window) SetCursor(nullptr);
+    if(posterGallery && pad::active && display::menuVisible) posterFrame(controller,canvas);
     if(!display::menuVisible) display::pointer.valid=false;
     if(!hudOptionActive || hudListVisible || option.controller!=controller) {
         leaveAdvanced();
@@ -1386,14 +1525,18 @@ drawAdvanced(Byte* controller,Byte* canvas) {
         c->w=width*.22073f;
         c->h=height*.037f;
         c->x=width*(slot%2 ? .511f : .2609f);
-        c->y=height*(activePage==Gamepad ? .312f+.083f*(slot/2) : .338f+.113f*(slot/2));
+        int row=slot/2;
+        // Keep the fifth video row above the book's restart notice.
+        if(activePage==Video && row>1) c->y=height*(.451f+.093f*(row-1));
+        else c->y=height*(activePage==Gamepad ? .312f+.083f*row : .338f+.113f*row);
         c->inset=height/120.f;
         c->line=height*.025f;
         if(c->open) popup=c;
     }
     static float lastX,lastY;
     float mx=*reinterpret_cast<float*>(controller+0xac),my=*reinterpret_cast<float*>(controller+0xb0);
-    if(mx!=lastX || my!=lastY) {
+    if(pad::active) keyboardFocus=true;
+    else if(mx!=lastX || my!=lastY) {
         lastX=mx; lastY=my;
         keyboardFocus=false;
         if(popup) popup->pending=-1;
@@ -1411,6 +1554,7 @@ drawAdvanced(Byte* controller,Byte* canvas) {
             name=language::packs[item].name.c_str();
         else if(r.setting==SkipMovies || r.setting==SkipBook) name=item?L"On":L"Off";
         else if(r.setting==Sensitivity) swprintf(value,48,L"%d%%",(item+1)*25);
+        else if(r.setting==Sharpness) swprintf(value,48,L"%d%%",item*10);
         else if(r.setting>=PadButton) name=pad::labels[item];
         else if(r.setting>=Extra) {
             auto& field=fields[r.setting-Extra];
@@ -1439,7 +1583,7 @@ drawAdvanced(Byte* controller,Byte* canvas) {
         if(list) drawCaption(style,canvas,state,r.x+r.inset,top,r.w-r.scrollWidth()-2*r.inset,line,1,name);
         else drawCaption(style,canvas,state,r.x+body*.035f,top,body*.965f,line,0,name);
     };
-    constexpr Text titles[]={L"DISPLAY MODE",L"REFRESH RATE",L"HUD POSITION",L"RENDER SCALE",
+    constexpr Text titles[]={L"DISPLAY MODE",L"REFRESH RATE",L"HUD POSITION",L"RENDER SCALE",L"SHARPNESS",
                              L"TEXT LANGUAGE",L"VOICE LANGUAGE",L"FONT",L"SKIP INTRO MOVIES",L"SKIP BOOK INTRO",L"GAMEPAD SENSITIVITY"};
     Text hint=nullptr;
     for(auto c:choices) {
@@ -1449,7 +1593,7 @@ drawAdvanced(Byte* controller,Byte* canvas) {
         int normal=r.enabled()?0:disabled;
         bool focused=keyboardFocus && c==choices[focus] && r.enabled();
         if(c==&padLink) {
-            int state=focused || r.hover() ? 1 : 0;
+            int state=focused || (!keyboardFocus && r.hover()) ? 1 : 0;
             if(!popup && (keyboardFocus?focused:r.hover())) hint=language::optionHint(L"GAMEPAD");
             drawStyle(button,canvas,state,r.x,r.y,r.w,r.h);
             drawCaption(style,canvas,state,r.x,r.y,r.w,r.h,1,language::caption(L"GAMEPAD"));
@@ -1457,19 +1601,20 @@ drawAdvanced(Byte* controller,Byte* canvas) {
         }
         Text title=r.setting>=PadButton ? pad::buttonName(r.setting-PadButton) :
                    r.setting<Extra ? titles[r.setting] : fields[r.setting-Extra].label;
-        if(popup ? popup==c : keyboardFocus ? focused : r.hover())
+        bool highlighted=popup ? popup==c : keyboardFocus ? focused : r.hover();
+        if(highlighted)
             hint=r.setting>=PadButton ? language::caption(L"Choose the gameplay action for this button") : language::optionHint(title);
         // The disabled skin selects a different font and transparent ink.
         // Keep normal glyphs and tint their tiles, not the dropdown borders.
         disabledText=!r.enabled();
-        drawCaption(style,canvas,0,r.x,r.y-r.h*1.1f,r.w,r.h,1,language::caption(title));
+        drawCaption(style,canvas,highlighted && r.enabled()?1:0,r.x,r.y-r.h*1.1f,r.w,r.h,1,language::caption(title));
         drawStyle(button,canvas,normal,r.x,r.y,body,r.h);
         drawStyle(button,canvas,normal,r.x+body,r.y,arrow,r.h);
         if(comboArrow && drawTile)
             drawTile(comboCanvas,r.x+body,r.y,r.x+r.w,r.y+r.h,0,0,64,64,0,comboArrow,
                      normal==disabled ? 0xff808080 : 0xffffffff);
         else drawCaption(style,canvas,0,r.x+body,r.y,arrow,r.h,1,L"v");
-        label(r,r.selected(),r.y,r.h,focused?1:0);
+        label(r,r.selected(),r.y,r.h,0);
         disabledText=false;
     }
     if(hint) {
@@ -1506,7 +1651,7 @@ drawAdvanced(Byte* controller,Byte* canvas) {
         return materialClass && findObject ? findObject(materialClass(),nullptr,name,0) : nullptr;
     };
     auto pulse=material(L"GUIContent.Menu.PulseFill");
-    int highlight=r.pending>=0 ? r.pending : target>=0 ? target : r.selected();
+    int highlight=r.pending>=0 ? r.pending : !keyboardFocus && target>=0 ? target : r.selected();
     for(int i=0;i<r.rows;++i) {
         int item=r.first+i;
         float row=top+r.inset+i*r.line;
@@ -1519,7 +1664,7 @@ drawAdvanced(Byte* controller,Byte* canvas) {
             reinterpret_cast<Stretch>(table[0x9c/4])(canvas,pulse,r.x+r.inset,row,textWidth-2*r.inset,r.line);
             color=saved;
         }
-        label(r,item,row,r.line,0,true);
+        label(r,item,row,r.line,pad::active && item==highlight?1:0,true);
     }
     if(!bar) return;
     const float bx=r.x+textWidth;
@@ -1549,9 +1694,11 @@ bool gui(Byte* b) {
     drawCaption=reinterpret_cast<DrawCaption>(b+0x1dc5);
     afterOptionKey=b+0x18a88;
     pad::nativeKey=reinterpret_cast<pad::NativeKey>(b+0x18a80);
+    pad::focusSlider=reinterpret_cast<pad::SetFocus>(b+0x1e06);
     pad::click=reinterpret_cast<pad::Click>(DWORD(GetProcAddress(GetModuleHandleW(L"GUI.dll"),
         "?delegateOnClick@UGUIComponent@@QAEKPAV1@@Z")));
-    if(!branch(b+0x23689,pad::button,5)) return false;
+    if(!branch(b+0x23689,pad::button,5) || !branch(b+0x2683a,drawOptionName,5) ||
+       !branch(b+0x236ed,drawOptionValue,5) || !branch(b+0x2403f,drawOptionValue,5)) return false;
     return branch(b+0x21acd,beginGui,7) && branch(b+0x1d9a4,listVisible,6) &&
            branch(b+0x24a00,sliderCaption,5) && branch(b+0x18a80,optionKey,8,true) &&
            branch(b+0x181c5,preMouse,9) && branch(b+0x21b95,postMouse,9) &&

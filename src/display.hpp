@@ -1,5 +1,13 @@
 #pragma once
-namespace pad { void listen(HWND); void raw(UINT,WPARAM,LPARAM); }
+namespace pad {
+void listen(HWND);
+void raw(UINT,WPARAM,LPARAM);
+bool active,editingSlider;
+POINT warp;
+void mouseKeyboard() {
+    active=editingSlider=false;
+}
+}
 namespace display {
 enum Mode { borderless, fullscreen, windowed };
 constexpr const wchar_t* names[]={L"Borderless Fullscreen",L"Fullscreen",L"Windowed"};
@@ -297,6 +305,8 @@ dispatch(Byte* self,void*,UINT msg,WPARAM key,LPARAM flags) {
     HWND hwnd=*reinterpret_cast<HWND*>(self+4);
     if(hwnd==window && window) {
         if(msg==WM_INPUT || msg==WM_INPUT_DEVICE_CHANGE) pad::raw(msg,key,flags);
+        if(msg==WM_KEYDOWN || msg==WM_SYSKEYDOWN || msg==WM_LBUTTONDOWN || msg==WM_RBUTTONDOWN ||
+           msg==WM_MBUTTONDOWN || msg==WM_XBUTTONDOWN || msg==WM_MOUSEWHEEL) pad::mouseKeyboard();
         if(msg==change && key<3) { apply(Mode(key)); return 0; }
         if(msg==changeRate) { applyRate(int(key)); return 0; }
         if(msg==updateSettings && key<advancedConfig::count) { applySettings(int(key),flags!=0); return 0; }
@@ -315,7 +325,7 @@ dispatch(Byte* self,void*,UINT msg,WPARAM key,LPARAM flags) {
         // WinDrv otherwise feeds the restored client size back into SETRES.
         if(msg==WM_SIZE && key==SIZE_RESTORED && scale::fillClient)
             flags=MAKELPARAM(width,height);
-        if(msg==WM_SETCURSOR && LOWORD(flags)==HTCLIENT && mode==borderless && GetForegroundWindow()==hwnd) {
+        if(msg==WM_SETCURSOR && LOWORD(flags)==HTCLIENT && (mode==borderless || pad::active) && GetForegroundWindow()==hwnd) {
             SetCursor(nullptr);
             return TRUE;
         }
@@ -326,6 +336,7 @@ dispatch(Byte* self,void*,UINT msg,WPARAM key,LPARAM flags) {
             POINT p;
             if(menuVisible && viewportPtr && GetForegroundWindow()==hwnd && GetClientRect(hwnd,&r)
                && GetCursorPos(&p) && ScreenToClient(hwnd,&p) && PtInRect(&r,p)) {
+                if(pad::active && (p.x!=pad::warp.x || p.y!=pad::warp.y)) pad::mouseKeyboard();
                 POINT next=pointer.move(p,r.right,r.bottom);
                 if(!PtInRect(&r,next)) pointer.valid=false;
                 else if((next.x!=p.x || next.y!=p.y) && ClientToScreen(hwnd,&next))

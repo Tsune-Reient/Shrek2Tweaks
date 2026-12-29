@@ -219,13 +219,15 @@ bool matches(Text command,Text action) {
         return bound(command,L"MoveForward") || bound(command,L"StrafeLeft") ||
                bound(command,L"MoveBackward") || bound(command,L"StrafeRight") ||
                bound(command,L"Axis aArrowRight") || bound(command,L"Axis aArrowUp");
+    if(!wcscmp(action,L"Shimmy"))
+        return bound(command,L"StrafeLeft") || bound(command,L"StrafeRight") || matches(command,L"Turn");
     if(!wcscmp(action,L"Turn"))
         return bound(command,L"TurnLeft") || bound(command,L"TurnRight") || bound(command,L"Axis aArrowRight");
     if(bound(command,L"Axis aArrowUp"))
         return !wcscmp(action,wcsstr(command,L"Invert=-1")?L"MoveBackward":L"MoveForward");
     return bound(command,action);
 }
-std::wstring keys(Byte* input,Text action,Text lang) {
+std::wstring keyboardKeys(Byte* input,Text action,Text lang) {
     std::wstring result=L"(";
     bool skip=!wcscmp(action,L"Skip");
     for(int key=1;key<255;++key) {
@@ -240,6 +242,42 @@ std::wstring keys(Byte* input,Text action,Text lang) {
     CharUpperBuffW(result.data(),DWORD(result.size()));
     result+=L')';
     return result;
+}
+
+// Scripted subtitles copy the localized text before splitting it into rows.
+// Match only labels actually emitted, including before a Sony pad connects.
+struct Legend {
+    std::wstring emitted,keyboard,controller;
+    pad::Sony model;
+};
+std::map<std::wstring,Legend> legends;
+std::wstring keys(Byte* input,Text action,Text lang) {
+    auto& l=legends[action];
+    l.keyboard=keyboardKeys(input,action,lang);
+    l.model=pad::sony;
+    l.controller=L"("+pad::prompt(action)+L")";
+    l.emitted=pad::active ? l.controller : l.keyboard;
+    return l.emitted;
+}
+Text live(Text row) {
+    if(!row || legends.empty() || !wcschr(row,L'(')) return row;
+    static std::wstring updated;
+    bool changed=false;
+    for(auto& entry:legends) {
+        auto& l=entry.second;
+        if(pad::active && l.model!=pad::sony) {
+            l.model=pad::sony;
+            l.controller=L"("+pad::prompt(entry.first.c_str())+L")";
+        }
+        auto& old=l.emitted;
+        auto& now=pad::active ? l.controller : l.keyboard;
+        if(old==now || !wcsstr(row,old.c_str())) continue;
+        if(!changed) updated=row;
+        changed=true;
+        for(auto pos=updated.find(old);pos!=std::wstring::npos;pos=updated.find(old,pos+now.size()))
+            updated.replace(pos,old.size(),now);
+    }
+    return changed ? updated.c_str() : row;
 }
 
 // Keep the speaker's expression tag and sentence. Other translations use the
@@ -271,7 +309,7 @@ Text __cdecl localize(Text section,Text id,Text package,Text lang,int optional) 
             is(L"pc_dnk_bumpline_642") || is(L"pc_dnk_bumpline_1403") || is(L"pc_dnk_bumpline_1404")) action=L"Fire";
     else if(is(L"pc_dnk_SwampPoster2_20")) action=L"EscHandler";
     else if(is(L"pc_dnk_SwampMove_3")) action=L"Move";
-    else if(is(L"pc_dnk_SwampJShimmy_6")) action=L"Turn";
+    else if(is(L"pc_dnk_SwampJShimmy_6")) action=L"Shimmy";
     else if(is(L"pc_dnk_SwampJShimmy_8") || is(L"pc_dnk_bumpline_2196")) action=L"MoveBackward";
     else if(is(L"pc_dnk_IntroJumpAtack_2") || is(L"pc_dnk_CarHijack_84") || is(L"pc_dnk_PickUpWheel_2") ||
             is(L"pc_dnk_pumpkinTut_4") || is(L"pc_dnk_bumpline_1548") || is(L"pc_fin_bumpline_1993") ||
@@ -310,7 +348,7 @@ Text __cdecl localize(Text section,Text id,Text package,Text lang,int optional) 
         replace(L"[Enter]",label); replace(L"Enter",label);
     } else if(!wcscmp(action,L"Move")) {
         replace(L"the arrow keys",label); replace(L"клавиши со стрелками",label);
-    } else if(!wcscmp(action,L"Turn")) {
+    } else if(!wcscmp(action,L"Turn") || !wcscmp(action,L"Shimmy")) {
         for(Text phrase:{L"your left and right arrows",L"the left and right arrows",L"стрелками влево и вправо",
                          L"клавиши стрелок влево и вправо"}) replace(phrase,label);
     } else if(!wcscmp(action,bindings::potion)) {

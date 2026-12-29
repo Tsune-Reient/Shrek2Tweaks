@@ -10,7 +10,7 @@ build:
 build/ink.ttf: src/ink.py | build
 	python3 $< $@
 
-build/Shrek2Widescreen.asi build/check-layout.exe build/check-scale.exe: build/ink.ttf
+build/Shrek2Widescreen.asi build/check-layout.exe build/check-scale.exe: build/ink.ttf src/sharpen.hpp
 LDLIBS = -lbcrypt -lshell32 -lgdi32
 
 build/Shrek2Widescreen.asi: src/plugin.cpp src/scale.hpp src/depth.hpp src/advanced.hpp src/bindings.hpp src/tutorial.hpp src/language.hpp src/display.hpp src/close.hpp src/hooks.S src/bars.inc src/menu.hpp src/poster.h src/hud.hpp src/movie.hpp | build

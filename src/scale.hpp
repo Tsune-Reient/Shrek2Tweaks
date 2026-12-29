@@ -16,6 +16,7 @@ D3DSURFACE_DESC output{}, large{};
 D3DVIEWPORT9 logical{};
 bool active, bound, busy;
 int percent=100, scenePercent=100;
+int sharpness;
 bool reverseDepth=true;
 constexpr int step=25, maximum=400;
 const wchar_t* multiplier(int value) {
@@ -28,6 +29,8 @@ void load() {
     UINT p=GetPrivateProfileIntW(L"Video",L"RenderScale",100,settings);
     percent=(p>=100 && p<=maximum && p%step==0) ? p : 100;
     reverseDepth=GetPrivateProfileIntW(L"Video",L"ReversedDepth",1,settings)!=0;
+    UINT s=GetPrivateProfileIntW(L"Video",L"Sharpness",0,settings);
+    sharpness=s<=100 && s%10==0 ? s : 0;
 }
 UINT pixels(UINT n,int value=percent) { return (n*value+50)/100; }
 // A failed caps query leaves the existing x4 ceiling and allocation fallback.
@@ -54,15 +57,24 @@ void select(int p) {
     save();
 }
 
-void drop(Target*& t) {
+void setSharpness(int strength) {
+    wchar_t value[8];
+    swprintf(value,8,L"%d",strength);
+    if(WritePrivateProfileStringW(L"Video",L"Sharpness",value,settings)) sharpness=strength;
+    else log("Unable to save sharpness");
+}
+
+template<class T> void drop(T*& t) {
     auto tmp=t;
     t=nullptr;
     if(tmp) tmp->lpVtbl->Release(tmp);
 }
 #include "depth.hpp"
+#include "sharpen.hpp"
 void discard() {
     busy=true;
     drop(color); drop(depth); drop(intermediate);
+    drop(resolved); drop(sharpenShader);
     busy=false;
 }
 void fallback() {
@@ -204,9 +216,15 @@ HRESULT WINAPI end(Device* d) {
         auto reduce=[&](Target* from,Target* to) {
             return SUCCEEDED(original.StretchRect(d,from,nullptr,to,nullptr,D3DTEXF_LINEAR));
         };
-        bool failed=SUCCEEDED(hr) && (intermediate
-            ? !reduce(color,intermediate) || !reduce(intermediate,back)
-            : !reduce(color,back));
+        bool failed=SUCCEEDED(hr) && intermediate && !reduce(color,intermediate);
+        if(SUCCEEDED(hr) && !failed) {
+            auto source=intermediate ? intermediate : color;
+            if(!sharpness || !sharpen(d,source)) failed=!reduce(source,back);
+            if(!sharpness && resolved) {
+                drop(resolved);
+                drop(sharpenShader);
+            }
+        }
         drop(back); drop(z);
         if(failed) fallback();
     }
@@ -248,7 +266,7 @@ ULONG WINAPI release(Device* d) {
     // Each cached surface holds one device reference. The wrapper also
     // releases temporary device references between frames. Keep the cache
     // until only its own references remain, or until Reset changes the mode.
-    unsigned cached=bool(color)+bool(depth)+bool(intermediate)+bool(video);
+    unsigned cached=bool(color)+bool(depth)+bool(intermediate)+bool(video)+bool(resolved)+bool(sharpenShader);
     if(d==device && cached && refs==cached && !active && !busy) {
         original.AddRef(d); // keep the device alive during nested Releases
         discard();

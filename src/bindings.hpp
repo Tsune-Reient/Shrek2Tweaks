@@ -58,6 +58,8 @@ Text __cdecl resetEntry(Text section,Text key,Text file) {
 // UInput::Process runs after GUI/console handling. Preserve the gameplay
 // binding (even if empty); the stock EscHandler already handles both skips.
 int __fastcall handle(Byte* input,void*,void* out,int key,int action,float delta) {
+    if((action==1 && (key<200 || key==236 || key==237)) ||
+       ((key==228 || key==229) && delta!=0 && !display::menuVisible)) pad::mouseKeyboard();
     if(action==1 && (key==VK_ESCAPE || key==VK_SPACE) && tutorial::skipBook()) return 1;
     int result=process(input,out,key,action,delta);
     if(action!=1 || (key!=VK_SPACE && key!=VK_ESCAPE) || !_wcsicmp(command(input,key),L"EscHandler"))

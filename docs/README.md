@@ -50,7 +50,7 @@ Existing Russian packs need no reimport. The plugin skips the 78 English-only ID
 
 Back up `Documents/Shrek 2/game.ini` and `User.ini` before first use. Newly generated profiles start on High. The plugin preserves non-stock entries on existing profiles. Original System templates and save files are left alone by the ASI.
 
-- **Video → Advanced** combines Display Mode, HUD Position, Render Scale, Quality Preset, Anisotropic Filter, V-Sync and Triple Buffering on one page. Low, Medium and High use the graphics and precaching values from Master_64’s 2024 Low, Mid and High configurations. High is the default on a stock profile. The presets include texture bias, detail actors, shadows, lighting, texture filtering, decals and caching. All three use UltraHigh texture detail. The stock Texture Detail and Object Detail menus remain available for overrides.
+- **Video → Advanced** combines Display Mode, Refresh Rate, HUD Position, Render Scale, Sharpness, Quality Preset, Anisotropic Filter, V-Sync and Triple Buffering on one page. Low, Medium and High use the graphics and precaching values from Master_64’s 2024 Low, Mid and High configurations. High is the default on a stock profile. The presets include texture bias, detail actors, shadows, lighting, texture filtering, decals and caching. All three use UltraHigh texture detail. The stock Texture Detail and Object Detail menus remain available for overrides.
 - **Custom** appears when the quality values differ from all three presets. It is an indicator. To go back to a preset, choose it from the list. Editing a single field keeps other overrides. The plugin reads hand edits to the active Documents profile on launch. Independent controls, volume, display size and HUD preferences do not change the preset.
 - **Game** lets you remap Jump (right mouse or Space), Potion Menu (Ctrl) and Attack (left mouse or E). Enter retains Use. Reset restores these defaults. Escape or Space skips cutscenes independently of your potion binding. Tutorial prompts show current keys in parentheses. Other translations with matching dialogue IDs get the key names from their own menu text; unfamiliar wording may retain the original instruction alongside the new keys.
 - **Game → Advanced** offers font, mouse smoothing, gamepad controls and separate text and voice languages when a pack is present. **Skip Intro Movies** bypasses the opening videos on the next launch. **Skip Book Intro** starts on the open title for one second before the first page turn, including when returning from Pause. Both default to Off and can be changed independently.
@@ -63,7 +63,9 @@ Choose a setting to apply it. Changing graphics quality can briefly blank the sc
 
 ## Gamepad
 
-Open **Game → Advanced → Gamepad** to assign gameplay actions to buttons independently of the keyboard. Choose **Unbound** to remove a binding. **Gamepad Sensitivity** sets right-stick camera speed from 25% to 250% without changing mouse sensitivity. The left stick moves the player.
+Open **Game → Advanced → Gamepad** to assign gameplay actions to buttons independently of the keyboard. Choose **Unbound** to remove a binding. **Gamepad Sensitivity** sets right-stick camera speed from 25% to 250% without changing mouse sensitivity. Move with the left stick or D-pad. Tutorial prompts follow the last input used, including remapped buttons.
+
+On vines, move left or right to shimmy. Push the left stick firmly and nearly straight up or down to climb or drop. The D-pad still responds immediately.
 
 | Action | XInput | DualShock 4 / DualSense |
 | --- | --- | --- |
@@ -72,18 +74,22 @@ Open **Game → Advanced → Gamepad** to assign gameplay actions to buttons ind
 | Jump | A or LT | Cross or L2 |
 | Attack | X, B or RT | Square, Circle or R2 |
 | Pause | Start | Options |
-| Quit during gameplay | Back / Share | Share / Create |
+| Unbound by default | Back / Share | Share / Create |
 | Potion menu | Y | Triangle |
 | Cycle potions or settings tabs | LB / RB | L1 / R1 |
 | Drive Thru help / cancel / buy | Y / B / X | Triangle / Circle / Square |
 
-Navigate menus with the D-pad or left stick. Left and right move between controls without closing the book. Menu controls stay fixed when gameplay buttons change. Quick quit sends the normal close request and **does not save progress**. PlayStation labels require the original Sony HID device to be visible to the game. A virtual Xbox-only device uses Xbox labels.
+Use the D-pad or left stick to navigate in all four directions, including in Advanced. The pointer stays hidden during gamepad use. The selected save thumbnail turns full color and shows its details. In settings, only the option name turns red. Press Accept to open a list, then Accept to apply or Cancel to dismiss. On sliders, press Accept before adjusting with Left/Right. Press Accept or Cancel to resume navigation; adjustments are immediate.
+
+In **Wanted Posters**, a gold frame marks the selected poster. Accept opens it and Accept or Cancel returns to the same thumbnail. Locked posters are skipped. If none are unlocked, Back is selected.
+
+Menu controls stay fixed when gameplay buttons change. **Quit Game** is opt-in and **does not save progress**. PlayStation labels require the original Sony HID device to be visible to the game. A virtual Xbox-only device uses Xbox labels.
 
 ## Advanced video
 
 From the main or pause menu, open **Options → Video → Advanced**. The settings appear on the original book. Click a field or its arrow to open the list, then click a row to apply it.
 
-- **Up / Down** or **Tab** moves between settings. **Left / Right** changes the highlighted setting immediately.
+- On the keyboard, **Up / Down** or **Tab** moves between settings. **Left / Right** changes the highlighted setting immediately.
 - **Enter** opens a list. Use the arrow keys to highlight an item, then **Enter** to apply or **Escape** to cancel.
 - With the list closed, click the book's **Back** button or press **Escape** to return to Video.
 
@@ -122,6 +128,8 @@ With the 32-bit d3d8to9 wrapper installed, open **Options → Video → Advanced
 If a saved scale exceeds the limits at a new resolution, the plugin applies and saves the highest scale that fits. If the driver cannot report limits, all 13 choices remain available. Texture limits do not guarantee enough free video memory.
 
 Above x2 the renderer downsamples in two passes. Larger sizes take more GPU time and memory. The game still uses Apply Changes for display resolution. The scale label follows the active resolution. If the control reads **Needs d3d8to9**, check step 3 and the Wine overrides above. The ASI falls back to x1 if surface creation or downsampling fails. To reset manually, close the game and set `RenderScale=100` under `[Video]` in `System/Shrek2Widescreen.ini`.
+
+**Sharpness** below Render Scale applies adaptive sharpening to the downsampled frame, including the HUD. Choose 0% (default, off) to 100% in 10% steps. At x1 the control is disabled and your setting is remembered. The setting is `Sharpness` under `[Video]` in `System/Shrek2Widescreen.ini`. If the sharpening pass is unavailable, the game keeps ordinary supersampling.
 
 ## Closing the game
 

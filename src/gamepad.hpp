@@ -14,7 +14,7 @@ Button buttons[]={
     {L"LT",lt,Jump},{L"RT",rt,Attack},
     {L"LB",XINPUT_GAMEPAD_LEFT_SHOULDER,Unbound},{L"RB",XINPUT_GAMEPAD_RIGHT_SHOULDER,Unbound},
     {L"L3",XINPUT_GAMEPAD_LEFT_THUMB,Unbound},{L"R3",XINPUT_GAMEPAD_RIGHT_THUMB,Unbound},
-    {L"START",XINPUT_GAMEPAD_START,Pause},{L"SHARE / BACK",XINPUT_GAMEPAD_BACK,Quit}
+    {L"START",XINPUT_GAMEPAD_START,Pause},{L"SHARE / BACK",XINPUT_GAMEPAD_BACK,Unbound}
 };
 void load() {
     int percent=GetPrivateProfileIntW(L"Gamepad",L"Sensitivity",100,settings);
@@ -47,6 +47,24 @@ Stick stick(float x,float y,float dead) {
     float scale=std::min(1.f,(magnitude-dead)/(32767-dead))/magnitude;
     return {x*scale,y*scale};
 }
+bool hanging(Byte* player) {
+    static auto pawn=static_cast<Byte*>(findObject(nullptr,nullptr,L"Engine.Controller.Pawn",0));
+    static auto mount=findObject(nullptr,nullptr,L"KWGame.KWPawn.MountHanging",0);
+    if(!pawn || !mount) return false;
+    auto hero=*reinterpret_cast<Byte**>(player+*reinterpret_cast<int*>(pawn+76));
+    // Core!UObject::execGetStateName reads StateFrame->StateNode.
+    auto frame=hero ? *reinterpret_cast<Byte**>(hero+12) : nullptr;
+    return frame && *reinterpret_cast<void**>(frame+28)==mount;
+}
+Stick movement(const XINPUT_GAMEPAD& p,bool onVine) {
+    int x=bool(p.wButtons&XINPUT_GAMEPAD_DPAD_RIGHT)-bool(p.wButtons&XINPUT_GAMEPAD_DPAD_LEFT);
+    int y=bool(p.wButtons&XINPUT_GAMEPAD_DPAD_UP)-bool(p.wButtons&XINPUT_GAMEPAD_DPAD_DOWN);
+    if(x || y) return stick(x*32767.f,y*32767.f,0);
+    auto walk=stick(p.sThumbLX,p.sThumbLY,XINPUT_GAMEPAD_LEFT_THUMB_DEADZONE);
+    // Climb/drop commits immediately. Require a firm push within 18° of vertical.
+    if(onVine && (std::abs(walk.y)<.75f || std::abs(walk.x)*3>std::abs(walk.y))) walk.y=0;
+    return walk;
+}
 using State=DWORD (WINAPI *)(DWORD,XINPUT_STATE*);
 State state;
 WORD previous;
@@ -67,6 +85,25 @@ Text buttonName(int index) {
     static_assert(std::size(ps)==std::size(buttons));
     if(!sony) return buttons[index].name;
     return index==11 && sony==DualSense ? L"CREATE" : ps[index];
+}
+std::wstring prompt(Text action) {
+    if(!wcscmp(action,L"Turn")) return L"RIGHT STICK";
+    if(!wcscmp(action,L"Shimmy")) return L"LEFT STICK / D-PAD LEFT OR RIGHT";
+    if(!wcscmp(action,L"Move")) return L"LEFT STICK / D-PAD";
+    if(!wcscmp(action,L"MoveForward")) return L"LEFT STICK UP / D-PAD UP";
+    if(!wcscmp(action,L"MoveBackward")) return L"LEFT STICK DOWN / D-PAD DOWN";
+    if(!wcscmp(action,L"StrafeLeft")) return L"LEFT STICK LEFT / D-PAD LEFT";
+    if(!wcscmp(action,L"StrafeRight")) return L"LEFT STICK RIGHT / D-PAD RIGHT";
+    bool skip=!wcscmp(action,L"Skip");
+    std::wstring result;
+    for(int i=0;i<int(std::size(buttons));++i) {
+        auto& b=buttons[i];
+        if(skip ? !(b.bit&(XINPUT_GAMEPAD_A|XINPUT_GAMEPAD_START)) :
+           b.action==Unbound || b.action==Quit || wcscmp(commands[b.action],action)) continue;
+        if(!result.empty()) result+=L" / ";
+        result+=buttonName(i);
+    }
+    return result.empty()?language::caption(labels[Unbound]):result;
 }
 // Sony USB, Bluetooth extended and Bluetooth basic reports have different
 // prefixes. Normalize them before edge detection so menus share one mapping.
@@ -101,7 +138,10 @@ void listen(HWND window) {
 }
 void raw(UINT msg,WPARAM key,LPARAM flags) {
     if(msg==WM_INPUT_DEVICE_CHANGE) {
-        if(key==GIDC_REMOVAL && HANDLE(flags)==device) { device=nullptr; sony=None; connected=false; }
+        if(key==GIDC_REMOVAL && HANDLE(flags)==device) {
+            device=nullptr; sony=None; connected=false;
+            mouseKeyboard();
+        }
         return;
     }
     alignas(RAWINPUT) Byte buffer[1024];
@@ -126,14 +166,17 @@ void raw(UINT msg,WPARAM key,LPARAM flags) {
         device=source; sony=kind;
     }
 }
-XINPUT_GAMEPAD sample() {
+XINPUT_GAMEPAD poll() {
     static DWORD port,nextScan;
     XINPUT_STATE s{};
     if(!display::window || GetForegroundWindow()!=display::window) return {};
     if(sony) { connected=true; return report; }
     if(!state) return {};
-    if(connected && !state(port,&s)) return s.Gamepad;
-    connected=false;
+    if(connected) {
+        if(!state(port,&s)) return s.Gamepad;
+        connected=false;
+        mouseKeyboard();
+    }
     DWORD now=GetTickCount();
     if(nextScan && LONG(now-nextScan)<0) return {};
     nextScan=now+1000;
@@ -143,6 +186,21 @@ XINPUT_GAMEPAD sample() {
         return s.Gamepad;
     }
     return {};
+}
+void observe(const XINPUT_GAMEPAD& p) {
+    static Stick left{},right{};
+    auto l=stick(p.sThumbLX,p.sThumbLY,XINPUT_GAMEPAD_LEFT_THUMB_DEADZONE);
+    auto r=stick(p.sThumbRX,p.sThumbRY,XINPUT_GAMEPAD_RIGHT_THUMB_DEADZONE);
+    auto moved=[](Stick a,Stick b) {
+        return (a.x || a.y) && ((!b.x && !b.y) || std::abs(a.x-b.x)>.04f || std::abs(a.y-b.y)>.04f);
+    };
+    if((mask(p)&~previous) || moved(l,left) || moved(r,right)) active=true;
+    left=l; right=r;
+}
+XINPUT_GAMEPAD sample() {
+    auto p=poll();
+    observe(p);
+    return p;
 }
 void** output;
 using IsA=int (__thiscall *)(void*,void*);
@@ -199,7 +257,7 @@ void gameplay(Byte* input,void* out,float dt,const XINPUT_GAMEPAD& p) {
     }
     held=(held|pressed)&down&((1u<<Jump)|(1u<<Attack));
     if((pressed&(1u<<Quit)) && !camera::activeScene()) PostMessageW(display::window,WM_CLOSE,0,0);
-    auto walk=stick(p.sThumbLX,p.sThumbLY,XINPUT_GAMEPAD_LEFT_THUMB_DEADZONE);
+    auto walk=movement(p,p.sThumbLY && hanging(*reinterpret_cast<Byte**>(display::viewportPtr+0x34)));
     if(walk.x) send(walk.x<0?L"StrafeLeft":L"StrafeRight",2,dt*std::abs(walk.x));
     if(walk.y) send(walk.y<0?L"MoveBackward":L"MoveForward",2,dt*std::abs(walk.y));
     // ReadInput scales by 20/dt; ShPlayerInput multiplies these two axes
@@ -233,6 +291,7 @@ void tick(float dt) {
         }
         return;
     }
+    editingSlider=false;
     auto p=sample();
     if(connected || held || looking) gameplay(input,*output,dt,p);
 }
@@ -249,7 +308,14 @@ void install() {
     load();
 }
 
-struct Point { float x,y; bool slider; };
+struct Point {
+    float x,y;
+    bool slider;
+    bool centered(float px,float py) const { return std::abs(x-px)<4 && std::abs(y-py)<4; }
+};
+using SetFocus=void (__thiscall *)(Byte*,Byte*);
+SetFocus focusSlider;
+bool requestFocus;
 std::vector<Point> targets;
 // Record only geometry, never a widget pointer that could outlive its page.
 void __fastcall __attribute__((force_align_arg_pointer)) button(void* style,void*,Byte* canvas,int mode,float x,float y,float w,float h) {
@@ -275,9 +341,7 @@ int navigate(float x,float y,int dx,int dy,int shoulder,int width,int height) {
         return a.y==b.y ? a.x<b.x : a.y<b.y;
     });
     int count=int(targets.size());
-    auto at=std::find_if(targets.begin(),targets.end(),[&](Point t){
-        return std::abs(t.x-x)<4 && std::abs(t.y-y)<4;
-    });
+    auto at=std::find_if(targets.begin(),targets.end(),[&](Point t){ return t.centered(x,y); });
     if(at==targets.end()) return dy<0 || dx<0 || shoulder<0 ? count-1 : 0;
     if(shoulder) return (int(at-targets.begin())+count+shoulder)%count;
     int next=neighbor(x,y,dx,dy);
@@ -309,9 +373,23 @@ Byte* field(Byte* page,Text type,Text name) {
     auto prop=static_cast<Byte*>(findObject(nullptr,nullptr,path,0));
     return prop?*reinterpret_cast<Byte**>(page+*reinterpret_cast<int*>(prop+76)):nullptr;
 }
+// The gallery is recreated after every popup. Restore the last thumbnail
+// by geometry, never by retaining a button from the old page.
+const Point* posterTarget(float x,float y) {
+    const Point* first=nullptr;
+    for(auto& t:targets) {
+        if(t.centered(x,y)) return &t;
+        if(!first || t.y<first->y || (t.y==first->y && t.x<first->x)) first=&t;
+    }
+    return first;
+}
 void move(Byte* controller,Byte* vp,int book,float x,float y) {
     *reinterpret_cast<float*>(controller+0xac)=x;
     *reinterpret_cast<float*>(controller+0xb0)=y;
+    // NativeKeyEvent calls LookUnderCursor after updating the two axes.
+    // Warping the OS pointer alone skips MenuStateChange and save previews.
+    using Look=void (__thiscall *)(Byte*,float,float);
+    (*reinterpret_cast<Look**>(controller))[0x88/4](controller,0,0);
     int width=*reinterpret_cast<int*>(vp+0x8c),height=*reinterpret_cast<int*>(vp+0x90);
     x+=(width-book)/2;
     *reinterpret_cast<float*>(vp+0x40)=x;
@@ -320,6 +398,7 @@ void move(Byte* controller,Byte* vp,int book,float x,float y) {
     if(width && height && GetClientRect(display::window,&client)) {
         POINT pt{LONG(x*client.right/width),LONG(y*client.bottom/height)};
         display::pointer.valid=false;
+        warp=pt;
         if(ClientToScreen(display::window,&pt)) SetCursorPos(pt.x,pt.y);
     }
 }
