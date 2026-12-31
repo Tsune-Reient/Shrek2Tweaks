@@ -1,0 +1,41 @@
+name: Continuous release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: continuous
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends make g++-mingw-w64-i686 python3-fonttools libarchive-tools
+      # `make test` needs the retail SHGame.u, so it only runs locally.
+      - name: Build
+        run: |
+          curl -fsSLO https://github.com/ThirteenAG/Ultimate-ASI-Loader/releases/download/v10.1.4/Ultimate-ASI-Loader.zip
+          make release
+      # Replace the previous build. Runs only after a successful build.
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view continuous >/dev/null 2>&1; then
+            gh release delete continuous --cleanup-tag --yes
+          fi
+          gh release create continuous --prerelease --target "$GITHUB_SHA" \
+            --title "Continuous build" \
+            --notes "Automatic build of the latest main commit, $GITHUB_SHA. Replaced on every push." \
+            Shrek2-Widescreen.zip Shrek2-Widescreen-Source.zip
