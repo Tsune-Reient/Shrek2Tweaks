@@ -5,14 +5,18 @@
 #include <string>
 #include <vector>
 
-// Line editing, history and completion for the console. No game or Windows types.
 namespace shell {
 using String=std::wstring;
-struct Item { String text,note; };
-enum Values { None, Maps, Tags, Classes }; // what the first argument names
+struct Item {
+    String text;
+    String note;
+};
+enum Values { None, Maps, Tags, Classes };
 struct Command {
-    String name,usage,owner;
-    std::vector<String> choices; // fixed first arguments
+    String name;
+    String usage;
+    String owner;
+    std::vector<String> choices;
     Values values=None;
 };
 enum Key { Left, Right, WordLeft, WordRight, Home, End, Up, Down, Tab, BackTab,
@@ -34,71 +38,70 @@ struct Editor {
     static constexpr size_t limit=500;
     String line;
     size_t caret=0;
-    std::vector<String> history; // oldest first
-    std::vector<Item> items;     // completion list, empty when closed
+    std::vector<String> history;
+    std::vector<Item> items;
     int pick=-1;
-    std::vector<Command> commands; // sorted by name
+    std::vector<Command> commands;
     std::function<std::vector<Item>(Values)> arguments;
 
     const Command* find(const String& name) const {
-        for(auto& c:commands) if(same(name,c.name)) return &c;
+        for(auto& command:commands) if(same(name,command.name)) return &command;
         return nullptr;
     }
 
-    void set(const String& text) { line=text; caret=line.size(); reset(); }
+    void set(const String& text) {
+        line=text;
+        caret=line.size();
+        reset();
+    }
     void insert(const String& text) {
         line.insert(caret,text);
         caret+=text.size();
         reset();
     }
-    // The command containing the caret. A line may chain several with '|'.
     size_t commandStart() const {
-        auto bar=caret ? line.rfind(L'|',caret-1) : String::npos;
-        size_t i=bar==String::npos ? 0 : bar+1;
-        while(i<caret && line[i]==L' ') ++i;
-        return i;
+        auto separator=caret ? line.rfind(L'|',caret-1) : String::npos;
+        size_t start=separator==String::npos ? 0 : separator+1;
+        while(start<caret && line[start]==L' ') ++start;
+        return start;
     }
     size_t wordStart() const {
-        size_t i=caret,first=commandStart();
-        while(i>first && line[i-1]!=L' ') --i;
-        return i;
+        const size_t first=commandStart();
+        size_t start=caret;
+        while(start>first && line[start-1]!=L' ') --start;
+        return start;
     }
-    String command() const {
-        size_t from=commandStart();
-        return line.substr(from,line.find_first_of(L" |",from)-from);
+    String commandName() const {
+        size_t start=commandStart();
+        return line.substr(start,line.find_first_of(L" |",start)-start);
     }
     std::vector<Item> candidates() const {
-        size_t from=commandStart(),word=wordStart();
+        size_t word=wordStart();
         String typed=line.substr(word,caret-word);
-        std::vector<Item> all,out;
-        if(word==from) for(auto& c:commands) all.push_back({c.name,usage(c)});
-        else {
-            // Only the first argument has known values.
-            String before=line.substr(from,word-from);
-            auto space=before.find(L' ');
-            auto c=before.find_first_not_of(L' ',space)==String::npos ? find(before.substr(0,space)) : nullptr;
-            if(c && c->values && arguments) all=arguments(c->values);
-            if(c) for(auto& choice:c->choices) all.push_back({choice,L""});
-        }
-        for(auto& i:all) if(starts(i.text,typed)) out.push_back(i);
-        if(out.empty()) for(auto& i:all) if(contains(i.text,typed)) out.push_back(i);
-        return out;
+        auto all=word==commandStart() ? commandItems() : argumentItems(word);
+        std::vector<Item> matches;
+        for(auto& item:all) if(starts(item.text,typed)) matches.push_back(item);
+        if(!matches.empty()) return matches;
+        for(auto& item:all) if(contains(item.text,typed)) matches.push_back(item);
+        return matches;
     }
-    // Dimmed text after the caret; Right or End accepts it.
     String suggestion() const {
         if(line.empty() || caret!=line.size() || !items.empty()) return {};
-        for(auto h=history.rbegin();h!=history.rend();++h)
-            if(h->size()>line.size() && starts(*h,line)) return h->substr(line.size());
-        size_t typed=caret-wordStart();
-        if(typed) for(auto& i:candidates())
-            if(i.text.size()>typed && starts(i.text,line.substr(caret-typed))) return i.text.substr(typed);
+        for(auto entry=history.rbegin();entry!=history.rend();++entry)
+            if(entry->size()>line.size() && starts(*entry,line)) return entry->substr(line.size());
+        String typed=line.substr(wordStart());
+        if(typed.empty()) return {};
+        for(auto& item:candidates())
+            if(item.text.size()>typed.size() && starts(item.text,typed)) return item.text.substr(typed.size());
         return {};
     }
-    // Expected arguments, shown after "command " and never inserted.
     String hint() const {
-        if(caret!=line.size() || !caret || line.back()!=L' ' || !suggestion().empty()) return {};
-        auto c=find(command());
-        return c && line.find_first_not_of(L' ',commandStart()+command().size())==String::npos ? c->usage : L"";
+        bool afterSpace=!line.empty() && caret==line.size() && line.back()==L' ';
+        if(!afterSpace || !suggestion().empty()) return {};
+        auto name=commandName();
+        auto command=find(name);
+        bool hasArguments=line.find_first_not_of(L' ',commandStart()+name.size())!=String::npos;
+        return command && !hasArguments ? command->usage : L"";
     }
     void remember() {
         auto first=line.find_first_not_of(L' ');
@@ -107,29 +110,80 @@ struct Editor {
         history.push_back(line);
         if(history.size()>limit) history.erase(history.begin());
     }
-    // Enter and Escape return false when the game should run or close.
-    bool key(Key k) {
-        if(!items.empty()) {
-            if(k==Tab || k==Down) { choose(1); return true; }
-            if(k==BackTab || k==Up) { choose(-1); return true; }
-            if(k==Escape) { replace(original); reset(); return true; }
-            if(k==Enter && pick>=0) { reset(); return true; }
+    // Returns false when the game should handle Enter or Escape.
+    bool key(Key pressed) {
+        if(!items.empty() && useCompletionList(pressed)) return true;
+        switch(pressed) {
+        case Up: recall(-1); return true;
+        case Down: recall(1); return true;
+        case Tab:
+        case BackTab: complete(); return true;
+        case Enter:
+        case Escape: reset(); return false;
+        default: edit(pressed); return true;
         }
-        if(k==Up || k==Down) { search(k==Up); return true; }
-        if(k==Tab || k==BackTab) { complete(); return true; }
-        if(k==Enter || k==Escape) { reset(); return false; }
-        String rest=suggestion();
+    }
+
+private:
+    size_t completedWord=0;
+    String originalWord;
+    int recalled=-1;
+    String query;
+    String killed;
+
+    std::vector<Item> commandItems() const {
+        std::vector<Item> list;
+        for(auto& command:commands) list.push_back({command.name,describe(command)});
+        return list;
+    }
+    std::vector<Item> argumentItems(size_t word) const {
+        size_t start=commandStart();
+        String before=line.substr(start,word-start);
+        size_t nameEnd=before.find(L' ');
+        bool isFirstArgument=before.find_first_not_of(L' ',nameEnd)==String::npos;
+        auto command=isFirstArgument ? find(before.substr(0,nameEnd)) : nullptr;
+        if(!command) return {};
+        std::vector<Item> list;
+        if(command->values && arguments) list=arguments(command->values);
+        for(auto& choice:command->choices) list.push_back({choice,L""});
+        return list;
+    }
+    bool useCompletionList(Key pressed) {
+        switch(pressed) {
+        case Tab:
+        case Down: choose(1); return true;
+        case BackTab:
+        case Up: choose(-1); return true;
+        case Escape:
+            replaceWord(originalWord);
+            reset();
+            return true;
+        case Enter:
+            if(pick<0) return false;
+            reset();
+            return true;
+        default: return false;
+        }
+    }
+    void edit(Key pressed) {
+        const String rest=suggestion();
         reset();
-        switch(k) {
+        switch(pressed) {
         case Left: if(caret) --caret; break;
-        case Right: if(caret<line.size()) ++caret; else insert(rest); break;
+        case Right:
+            if(caret<line.size()) ++caret;
+            else insert(rest);
+            break;
         case WordLeft: caret=previousWord(); break;
         case WordRight:
-            if(!rest.empty()) insert(rest.substr(0,nextWord(rest,0)));
-            else caret=nextWord(line,caret);
+            if(rest.empty()) caret=nextWord(line,caret);
+            else insert(rest.substr(0,nextWord(rest,0)));
             break;
         case Home: caret=0; break;
-        case End: if(caret<line.size()) caret=line.size(); else insert(rest); break;
+        case End:
+            if(caret<line.size()) caret=line.size();
+            else insert(rest);
+            break;
         case Backspace: if(caret) line.erase(--caret,1); break;
         case Delete: if(caret<line.size()) line.erase(caret,1); break;
         case KillWord: kill(previousWord(),caret); break;
@@ -139,75 +193,80 @@ struct Editor {
         case Yank: insert(killed); break;
         default: break;
         }
-        return true;
     }
-
-private:
-    size_t from=0;        // word replaced by the completion list
-    String original;
-    int recalled=-1;      // history index while searching
-    String query;
-    String killed;        // last text removed by a Kill key
-    void kill(size_t a,size_t b) {
-        if(a==b) return;
-        killed=line.substr(a,b-a);
-        line.erase(a,b-a);
-        caret=a;
+    void kill(size_t start,size_t end) {
+        if(start==end) return;
+        killed=line.substr(start,end-start);
+        line.erase(start,end-start);
+        caret=start;
     }
-    static String usage(const Command& c) {
-        return c.usage.empty() || c.owner.empty() ? c.usage+c.owner : c.usage+L"  "+c.owner;
+    static String describe(const Command& command) {
+        if(command.usage.empty()) return command.owner;
+        if(command.owner.empty()) return command.usage;
+        return command.usage+L"  "+command.owner;
     }
-    void reset() { items.clear(); pick=-1; recalled=-1; }
+    void reset() {
+        items.clear();
+        pick=-1;
+        recalled=-1;
+    }
     size_t previousWord() const {
-        size_t i=caret;
-        while(i && line[i-1]==L' ') --i;
-        while(i && line[i-1]!=L' ') --i;
-        return i;
+        size_t position=caret;
+        while(position && line[position-1]==L' ') --position;
+        while(position && line[position-1]!=L' ') --position;
+        return position;
     }
-    static size_t nextWord(const String& s,size_t i) {
-        while(i<s.size() && s[i]==L' ') ++i;
-        while(i<s.size() && s[i]!=L' ') ++i;
-        return i;
+    static size_t nextWord(const String& text,size_t position) {
+        while(position<text.size() && text[position]==L' ') ++position;
+        while(position<text.size() && text[position]!=L' ') ++position;
+        return position;
     }
-    void replace(const String& word) {
-        line.replace(from,caret-from,word);
-        caret=from+word.size();
+    void replaceWord(const String& word) {
+        line.replace(completedWord,caret-completedWord,word);
+        caret=completedWord+word.size();
     }
     void choose(int step) {
-        int n=int(items.size());
-        pick=pick<0 ? (step>0?0:n-1) : (pick+step+n)%n;
-        replace(items[pick].text);
+        const int count=int(items.size());
+        if(pick<0 && step<0) pick=count;
+        pick=(pick+step+count)%count;
+        replaceWord(items[pick].text);
+    }
+    static String commonStart(const std::vector<Item>& list) {
+        String common=list[0].text;
+        for(auto& item:list) while(!starts(item.text,common)) common.pop_back();
+        return common;
+    }
+    void completeOnly(const Item& item) {
+        bool isCommand=completedWord==commandStart();
+        replaceWord(item.text);
+        auto command=isCommand ? find(item.text) : nullptr;
+        bool takesArguments=command && !command->usage.empty();
+        if(takesArguments && caret==line.size()) insert(L" ");
     }
     void complete() {
         reset();
         auto found=candidates();
         if(found.empty()) return;
-        from=wordStart();
-        bool name=from==commandStart();
-        if(found.size()==1) {
-            replace(found[0].text);
-            auto c=name ? find(found[0].text) : nullptr;
-            if(c && !c->usage.empty() && caret==line.size()) insert(L" ");
-            return;
-        }
-        String common=found[0].text,typed=line.substr(from,caret-from);
-        for(auto& i:found) {
-            size_t n=0;
-            while(n<common.size() && n<i.text.size() && std::towlower(common[n])==std::towlower(i.text[n])) ++n;
-            common.resize(n);
-        }
-        if(common.size()>typed.size() && starts(common,typed)) replace(common);
-        original=line.substr(from,caret-from);
+        completedWord=wordStart();
+        if(found.size()==1) return completeOnly(found[0]);
+        String typed=line.substr(completedWord,caret-completedWord);
+        String common=commonStart(found);
+        if(common.size()>typed.size() && starts(common,typed)) replaceWord(common);
+        originalWord=line.substr(completedWord,caret-completedWord);
         items=std::move(found);
     }
-    // Up and Down visit the entries containing what was typed.
-    void search(bool older) {
-        if(recalled<0) { query=line; recalled=int(history.size()); }
-        int i=recalled+(older?-1:1);
-        while(i>=0 && i<int(history.size()) && (!contains(history[i],query) || history[i]==line)) i+=older?-1:1;
-        if(i<0) return;
-        recalled=std::min(i,int(history.size()));
-        line=recalled<int(history.size()) ? history[recalled] : query;
+    bool matchesQuery(const String& entry) const { return contains(entry,query) && entry!=line; }
+    void recall(int step) {
+        const int count=int(history.size());
+        if(recalled<0) {
+            query=line;
+            recalled=count;
+        }
+        int index=recalled+step;
+        while(index>=0 && index<count && !matchesQuery(history[index])) index+=step;
+        if(index<0) return;
+        recalled=std::min(index,count);
+        line=recalled<count ? history[recalled] : query;
         caret=line.size();
     }
 };

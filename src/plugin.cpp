@@ -13,6 +13,7 @@
 #include <cwchar>
 #include <string>
 #include <map>
+#include <optional>
 #include <deque>
 #include "movie.hpp"
 #include "close.hpp"
@@ -189,6 +190,7 @@ StaticClass textureClass, materialClass;
 FindObject findObject;
 DrawTile drawTile;
 GetName materialName;
+#include "engine.hpp"
 bool advanced, drawingHint;
 
 struct Card {
@@ -394,12 +396,12 @@ drawCard(Byte* c,void*,void* mat,float x,float y,float w,float h,float u,float v
     canvasTile(c,mat,x,y,w,h,u,v,us,vs,z,tint,fog);
 }
 
+namespace completion { extern ue::Level* level; }
 namespace tutorial { const wchar_t* live(const wchar_t*); }
 namespace console {
-extern Byte* level;
-bool typing(Byte*);
-bool press(Byte*,int);
-int run(Byte*,Byte*);
+bool typing(const ue::Console*);
+bool press(ue::Console*,int);
+int run(ue::InteractionMaster*,ue::Console*);
 void draw(Byte*,void*,float,float);
 }
 using WrappedPrint = void (__thiscall *)(Byte*,int,int*,int*,void*,float,float,int,const wchar_t*);
@@ -1009,7 +1011,7 @@ namespace bindings { void consoleKey(Byte*); }
 void __fastcall tickWorld(Byte* level,LevelTick* table,float elapsed) {
     static Byte* lastInfo;
     auto actors=*reinterpret_cast<Byte***>(level+48);
-    console::level=level;
+    completion::level=reinterpret_cast<ue::Level*>(level);
     world::beginSpinFrame(actors[0]!=lastInfo);
     cameraInput::beginFrame(actors[0]!=lastInfo);
     if(actors[0]!=lastInfo) {
@@ -1124,7 +1126,6 @@ GetStyle getStyle;
 DrawStyle drawStyle;
 DrawCaption drawCaption;
 DWORD* importSlot(HMODULE module,const char* name,const char* library="kernel32.dll");
-#include "console.hpp"
 
 struct HudOption {
     Byte* controller=nullptr;
@@ -1139,51 +1140,9 @@ struct HudOption {
 
 #include "gamepad.hpp"
 #include "tutorial.hpp"
+#include "options.hpp"
+#include "console.hpp"
 #include "puss.hpp"
-// Run before anything reads the file. Defaults equal what a missing key means.
-void listOptions() {
-    std::vector<ini::Option> options{
-        {"Video","DisplayMode","Borderless Fullscreen","Borderless Fullscreen, Fullscreen or Windowed"},
-        {"Video","ResolutionWidth","0","Game resolution. 0 selects it automatically"},
-        {"Video","ResolutionHeight","0",""},
-        {"Video","RefreshRate","0","Refresh rate in Hz for Fullscreen. 0 follows the desktop"},
-        {"Video","RenderScale","100","Rendering resolution in percent, 100 to 400 in steps of 25. Needs d3d8to9"},
-        {"Video","Sharpness","0","Sharpening in percent, 0 to 100 in steps of 10. Needs RenderScale above 100"},
-        {"Video","ReversedDepth","1","1 reduces z-fighting, 0 uses the original depth buffer. Needs d3d8to9"},
-        {"HUD","Position","Screen Edges","Screen Edges or Centered"},
-        {"Language","Text","English","Menus and subtitles: English or the name of a folder in Languages"},
-        {"Language","Voice","English","Spoken dialogue: English or the name of a folder in Languages"},
-        {"Language","Font","Automatic","Automatic, Original or Russian"},
-        {"Game","SkipIntroMovies","0","1 skips the opening movies"},
-        {"Game","SkipBookIntro","0","1 skips the camera flight to the menu book"},
-        {"Game","ImprovedPuss","1","1 makes Puss in Boots fight without pauses and at double speed, 0 keeps the original fight"},
-        {"Gamepad","Sensitivity","100","Camera speed of the right stick in percent, 25 to 250 in steps of 25"}
-    };
-    auto narrow=[](const wchar_t* s) { return std::string(s,s+wcslen(s)); }; // ASCII tables
-    for(auto& b:pad::buttons)
-        options.push_back({"Gamepad",narrow(b.name),narrow(pad::labels[b.initial]),
-            &b==pad::buttons ? "Buttons: Unbound, JUMP, ATTACK, POTION MENU, PAUSE or QUIT GAME" : ""});
-    std::string text;
-    if(auto file=_wfopen(settings,L"rb")) {
-        char block[4096];
-        while(size_t n=fread(block,1,sizeof block,file)) text.append(block,n);
-        bool failed=ferror(file);
-        fclose(file);
-        if(failed) return;
-    } else if(GetFileAttributesW(settings)!=INVALID_FILE_ATTRIBUTES) return;
-    if(text.size()>1 && (text[0]=='\xff' || text[0]=='\xfe')) return; // UTF-16
-    auto merged=ini::merge(text,options);
-    if(merged==text) return;
-    // Replace in one step so a failed write cannot lose settings.
-    auto temporary=std::wstring(settings)+L".tmp";
-    auto file=_wfopen(temporary.c_str(),L"wb");
-    bool ok=file && fwrite(merged.data(),1,merged.size(),file)==merged.size();
-    if(file && fclose(file)) ok=false;
-    if(!ok || !MoveFileExW(temporary.c_str(),settings,MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)) {
-        DeleteFileW(temporary.c_str());
-        log("Cannot list options in Shrek2Widescreen.ini");
-    }
-}
 enum Setting { Mode, RefreshRate, Hud, Scale, Sharpness, TextLanguage, VoiceLanguage, Typeface, SkipMovies, SkipBook, ImprovedPuss,
                Sensitivity, PadLink, Extra, PadButton=Extra+advancedConfig::count };
 struct Choice : HudOption {
@@ -2167,7 +2126,7 @@ void start() {
     if (swprintf(logPath,MAX_PATH,L"%lsShrek2Widescreen.log",root)<0) return;
     log("Shrek2Widescreen ASI 4.0");
     if(swprintf(settings,MAX_PATH,L"%lsShrek2Widescreen.ini",root)<0) return;
-    listOptions();
+    options::addMissing();
     scale::load();
     display::load();
     wchar_t position[32];
@@ -2184,7 +2143,8 @@ void start() {
         log("Unsupported files. Restore original KnowWonder game files.");
         return;
     }
-    log(!puss::install(eng) ? "Puss boss: animation hook failed" : puss::improved ? "Puss boss: fast" : "Puss boss: original pacing");
+    if(!puss::install(eng)) log("Puss boss: animation hook failed");
+    log(puss::improved ? "Puss boss: improved" : "Puss boss: original");
     advancedConfig::load();
     if(tutorial::skip[0] && !branch(eng+0x11bbf4,tutorial::startupMap,6)) log("Intro movie hook failed");
     if(!bindings::install(eng,reinterpret_cast<Byte*>(core))) log("Input hook failed");

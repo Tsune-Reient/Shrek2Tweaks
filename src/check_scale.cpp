@@ -560,7 +560,7 @@ static void checkMenu() {
             return v;
         };
         auto expected=state();
-        listOptions();
+        options::addMissing();
         scale::load(); display::load(); pad::load(); language::loadFont();
         assert(state()==expected);
         assert(GetPrivateProfileIntW(L"Video",L"RenderScale",0,settings)==100);

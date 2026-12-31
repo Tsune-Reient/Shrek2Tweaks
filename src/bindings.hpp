@@ -25,6 +25,8 @@ Text command(Byte* input,int key) {
     auto& binding=keys(input)[key];
     return binding.size ? binding.data : L"";
 }
+Byte* inputOf(Byte* viewport) { return *reinterpret_cast<Byte**>(viewport+0x70); }
+bool opensConsole(Byte* input,int key) { return !_wcsicmp(command(input,key),L"Type"); }
 using Init=void (__thiscall *)(Byte*,void*);
 using Process=int (__thiscall *)(Byte*,void*,int,int,float);
 using Assign=FStringView* (__thiscall *)(FStringView*,Text);
@@ -44,43 +46,46 @@ void __fastcall initialize(Byte* input,void*,void* viewport) {
              [&](int key,Text value){ assign(keys(input)+key,value); });
 }
 
-// The viewport's Console is the GUI controller. The actual typing console
-// belongs to InteractionMaster, and gets key events before UInput.
+// The viewport's own Console is the menu controller, not the typing console.
 void consoleKey(Byte* viewport) {
     if(!viewport) return;
-    auto master=*reinterpret_cast<Byte**>(viewport+88);
-    auto input=*reinterpret_cast<Byte**>(viewport+0x70);
-    if(!master || !input) return;
-    auto console=*reinterpret_cast<Byte**>(master+52);
-    if(!console) return;
-    int code=console[56] ? console[56] : VK_TAB;
-    for(int i=1;i<255;i++)
-        if(!_wcsicmp(command(input,i),L"Type")) return;
-    if(code<255 && !*command(input,code)) assign(keys(input)+code,L"Type");
+    auto interactions=reinterpret_cast<ue::Viewport*>(viewport)->interactions;
+    auto console=interactions ? interactions->console : nullptr;
+    auto input=inputOf(viewport);
+    if(!console || !input) return;
+    for(int key=1;key<255;key++)
+        if(opensConsole(input,key)) return;
+    int key=console->consoleKey ? console->consoleKey : VK_TAB;
+    bool isFree=key<255 && !*command(input,key);
+    if(isFree) assign(keys(input)+key,L"Type");
 }
 
+constexpr int wheelUp=236;
+constexpr int wheelDown=237;
+constexpr int keyPressed=1;
 using KeyEvent=int (__thiscall *)(Byte*,int,int,float);
 KeyEvent keyEvent;
+int pressKey(ue::InteractionMaster* interactions,int key) {
+    return keyEvent(reinterpret_cast<Byte*>(interactions),key,keyPressed,0);
+}
 int __fastcall routeKey(Byte* master,void*,int key,int action,float delta) {
-    auto console=*reinterpret_cast<Byte**>(master+52);
-    auto vp=display::viewportPtr;
-    // The script handles Escape on release too, clearing and closing in one tap.
-    if(key==VK_ESCAPE && action!=1 && ::console::typing(console)) return 1;
-    if(action!=1 || !console || !vp || key<=0 || key>=255)
-        return keyEvent(master,key,action,delta);
-    // While typing, the key bound to Type is an ordinary character.
+    auto interactions=reinterpret_cast<ue::InteractionMaster*>(master);
+    auto console=interactions->console;
     const bool typing=::console::typing(console);
+    const bool pressed=action==keyPressed;
+    // The script also handles Escape on release, clearing and closing in one tap.
+    if(typing && key==VK_ESCAPE && !pressed) return 1;
+    const bool validKey=key>0 && key<255;
+    if(!pressed || !console || !ue::viewport() || !validKey) return keyEvent(master,key,action,delta);
     if(typing && ::console::press(console,key)) return 1;
-    if(typing && key==VK_RETURN) return ::console::run(master,console);
-    auto input=*reinterpret_cast<Byte**>(vp+0x70);
+    if(typing && key==VK_RETURN) return ::console::run(interactions,console);
+    auto input=inputOf(display::viewportPtr);
     if(!input) return keyEvent(master,key,action,delta);
-    Byte saved=console[56];
-    // The draw hook can retain the last visible page after the stack closes.
-    auto gui=*reinterpret_cast<Byte**>(vp+56);
-    bool menu=gui && *reinterpret_cast<int*>(gui+0x54)>0;
-    console[56]=!menu && !typing && !_wcsicmp(command(input,key),L"Type") ? key : 0;
+    const bool opens=!typing && !ue::menuIsOpen() && opensConsole(input,key);
+    const Byte savedKey=console->consoleKey;
+    console->consoleKey=opens ? key : 0;
     int handled=keyEvent(master,key,action,delta);
-    console[56]=saved;
+    console->consoleKey=savedKey;
     return handled;
 }
 

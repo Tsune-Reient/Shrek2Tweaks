@@ -1,4 +1,5 @@
 #pragma once
+#include "puss_script.hpp"
 #include "poster.h"
 #include <cstdint>
 #include <cstring>
@@ -33,13 +34,7 @@ inline void put(Image& d, size_t pos, uint32_t v) {
     std::memcpy(&d[pos], &v, 4);
 }
 
-// Jumps in two BossPib states: script offset of the jump, then its two targets.
-struct Switch { const wchar_t* state; unsigned short at,fast,stock; };
-constexpr Switch pussSwitches[]={
-    {L"SHGame.BossPib.StateIdle",0xdc,0xdf,0x11d},{L"SHGame.BossPib.StateTaunt",0x120,0x123,0x17b}
-};
-
-inline bool build(Image& d,bool fastPuss=true) {
+inline bool build(Image& d,bool improvedPuss=true) {
     if (d.size() != stockSize) return false;
     constexpr unsigned imports = 0x2bba63, exports = 0x2c0623;
     // Mark the WinLeft literals in both PosterBtn InitComponent scripts.
@@ -285,62 +280,15 @@ inline bool build(Image& d,bool fastPuss=true) {
         !saveStyle(0xd2470,2033,0x48,0xd2baf,0xd2be0,0xacb,true,setSave))
         return false;
 
-    // BossPib.StateIdle: Puss played a whole idle animation between moves.
-    // if (PlayerHeroActor.aBoss != None) { AnimBlendToAlpha(1, 0, 0.3); Sleep(0.01); } else FinishAnim();
-    // The landing pose would otherwise cover the next move's start for over two seconds.
-    // Outside the fight WhatToDo re-enters this state, so it must still wait.
-    auto jump16=[&](const Switch& s) {
-        unsigned short to=fastPuss ? s.fast : s.stock;
-        return Image{6,(unsigned char)to,(unsigned char)(to>>8)};
+    auto addObject=[&](const Image& code) {
+        Image entry;
+        index(entry,code.size());
+        index(entry,imports+objects.size());
+        objects.insert(objects.end(),code.begin(),code.end());
+        return entry;
     };
-    auto add=[&](const Image& v) { objects.insert(objects.end(),v.begin(),v.end()); };
-    auto copy=[&](unsigned from,unsigned to) { objects.insert(objects.end(),d.begin()+from,d.begin()+to); };
-    Image pussIdle,pussTaunt;
-    start=objects.size();
-    copy(0xbb477,0xbb53a);
-    put(objects,start+19,0xf8+68); // expanded script length
-    add(jump16(pussSwitches[0]));
-    add({7,0x1d,1});
-    copy(0xbb4b3,0xbb4c7); // aBoss != None
-    add({0x1c,0xc6,2,0x26,0x1e,0,0,0,0,0x1e,0x9a,0x99,0x99,0x3e,0x16,
-         0x61,0,0x1e,0x0a,0xd7,0x23,0x3c,0x16, 6,0x20,1});
-    copy(0xbb53a,0xbb53d); // FinishAnim
-    add({11,11,11}); // keep the label table aligned
-    copy(0xbb53d,0xbb564);
-    put(objects,objects.size()-6,0x20000+0xe8+68); // label table offset, StateFlags
-    index(pussIdle,objects.size()-start);
-    index(pussIdle,imports+start);
-
-    // BossPib.StateTaunt: SayComment refuses to overlap a line that is still spoken, more
-    // often without that pause. Skip such a silent taunt, and keep taunting for the
-    // whole line instead of standing after one animation of about 1.7 s:
-    // if (DialogLenght > 0) {
-    //     do { PlayAnim(...); FinishAnim(); DialogLenght -= 1.7; } until (DialogLenght <= 0.5);
-    //     (the reply) }
-    // WhatToDo(true);
-    start=objects.size();
-    copy(0xbb1ee,0xbb2d1);
-    put(objects,start+18,0x274+92); // expanded script length
-    add(jump16(pussSwitches[1]));
-    add({7,0xb6,2, 0xb1,1,0x6c,0x13,0x1e,0,0,0,0,0x16});
-    copy(0xbb2d1,0xbb2ee); // PlayAnim
-    add({0x61,5,0x16,
-         0x0f,1,0x6c,0x13, 0xaf,1,0x6c,0x13,0x1e,0x9a,0x99,0xd9,0x3f,0x16,
-         7,0x32,1, 0xb2,1,0x6c,0x13,0x1e,0,0,0,0x3f,0x16,
-         6,0xaf,1});
-    copy(0xbb2d1,0xbb2fe); // stock PlayAnim, Sleep, FinishAnim
-    add({11}); // keep the label table aligned
-    const size_t rest=objects.size();
-    copy(0xbb2fe,0xbb3e4);
-    for(auto [at,target]:{std::pair<unsigned,unsigned>{0xbb2ff,0x1ac},{0xbb33c,0x25a},{0xbb33f,0x204},
-                          {0xbb37c,0x25a},{0xbb37f,0x25a}}) {
-        const size_t pos=rest+at-0xbb2fe;
-        objects[pos]=(target+92)&255;
-        objects[pos+1]=(target+92)>>8;
-    }
-    put(objects,objects.size()-6,0x264+92); // label table offset
-    index(pussTaunt,objects.size()-start);
-    index(pussTaunt,imports+start);
+    Image pussIdle=addObject(puss_script::idle(d,improvedPuss));
+    Image pussTaunt=addObject(puss_script::taunt(d,improvedPuss));
 
     // Replace from the end so earlier package offsets stay valid.
     auto replace = [&](size_t pos,const Image& v,size_t bytes=5) {
