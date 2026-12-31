@@ -19,7 +19,7 @@ std::vector<ini::Option> all() {
         {"Game","SkipIntroMovies","0","1 skips the opening movies"},
         {"Game","SkipBookIntro","0","1 skips the camera flight to the menu book"},
         {"Game","ImprovedPuss","1","1 makes Puss in Boots fight without pauses and at double speed, 0 keeps the original fight"},
-        {"Game","ChainJumpAttack","1","1 lets playable Puss defeat subsequent enemies on a jump-attack bounce, 0 keeps original damage (restart required)"},
+        {"Game","ChainJumpAttack","1","1 lets Puss in Boots defeat every enemy he bounces on after a jump attack until he lands, 0 keeps the original damage"},
         {"Gamepad","Sensitivity","100","Camera speed of the right stick in percent, 25 to 250 in steps of 25"}
     };
     std::string comment="Buttons: Unbound, JUMP, ATTACK, POTION MENU, PAUSE or QUIT GAME";

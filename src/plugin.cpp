@@ -1006,7 +1006,7 @@ bool install(Rand* natives) {
 
 #include "factory.hpp"
 #include "cheats.hpp"
-#include "chainattack.hpp"
+#include "air_attack.hpp"
 namespace pad { void tick(float); }
 namespace tutorial { void repairSkippedAction(); }
 namespace bindings { void consoleKey(Byte*); }
@@ -1020,7 +1020,7 @@ void __fastcall tickWorld(Byte* level,LevelTick* table,float elapsed) {
     cameraInput::beginFrame(actors[0]!=lastInfo);
     if(actors[0]!=lastInfo) {
         geyser::resetLevel();
-        chainAttack::chained=false;
+        airAttack::install();
         lastInfo=actors[0];
         camera::pending=true;
         bindings::consoleKey(display::viewportPtr);
@@ -1040,9 +1040,7 @@ void __fastcall tickWorld(Byte* level,LevelTick* table,float elapsed) {
     }
     pad::tick(elapsed);
     dialogue::elapsed=elapsed;
-    chainAttack::updatePlayer();
     table[0x74/4](level,2,elapsed);
-    chainAttack::updatePlayer();
     if(findObject) tutorial::repairSkippedAction();
     camera::afterTick(display::viewportPtr);
 }
@@ -1104,10 +1102,6 @@ bool engine(Byte* b) {
         if(!camera::install(natives)) log("Camera hook failed");
         if(!geyser::install(natives)) log("Geyser damage grace hook failed");
         if(!cameraInput::install(natives)) log("Camera fractional input hook failed");
-        if(GetPrivateProfileIntW(L"Game",L"ChainJumpAttack",1,settings)) {
-            if(chainAttack::install(natives,core)) log("Puss chain attack: enabled");
-            else log("Puss chain attack hook unavailable");
-        }
         originalRand=natives[0xa7];
         DWORD hook=DWORD(blinkRand);
         if(!writeBytes(natives+0xa7,&hook,4)) log("Blink hook failed");
@@ -2145,6 +2139,7 @@ void start() {
     edges=_wcsicmp(position,L"Centered")!=0;
     for(int i=0;i<2;++i) tutorial::skip[i]=GetPrivateProfileIntW(L"Game",tutorial::keysIntro[i],0,settings)!=0;
     puss::load();
+    airAttack::load();
     if (!verify(L"Core.dll","88900e10c884dde432e0c7216a81f928a608eabdae4194d7eeaaa2cfaf58884e") ||
         !verify(L"Engine.dll","977a1595276bc87836c03f489391b98b3a4b612ba50d5e243b560365ad397b85") ||
         !verify(L"GUI.dll","8a964d576f315ddc6a3bbcf4b86d44c36a7d86ae70a350f7bf78a75f38fe7e08") ||

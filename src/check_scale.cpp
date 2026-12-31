@@ -20,6 +20,51 @@ static void __thiscall caption(void*,void*,int state,float,float y,float,float,i
     if(!wcsncmp(s,L"x",1) || !wcscmp(s,L"ADVANCED")) wcscpy(label,s);
 }
 
+static ue::Class puppetClass,ratClass,elfClass,bossClass,groundClass;
+static void* __cdecl findPuppet(void*,void*,const wchar_t* path,int) {
+    if(!wcscmp(path,L"SHGame.PIB")) return &puppetClass;
+    if(!wcscmp(path,L"SHGame.ShEnemyCreature")) return &ratClass;
+    if(!wcscmp(path,L"SHGame.ShEnemy")) return &elfClass;
+    if(!wcscmp(path,L"SHGame.EnemyBoss")) return &bossClass;
+    return nullptr;
+}
+static const wchar_t* __thiscall puppetName(void* object) {
+    return static_cast<ue::Object*>(object)->name ? L"stateStartAirAttack" : L"StateIdle";
+}
+static void checkAirAttackChain() {
+    auto oldFind=findObject;
+    auto oldName=materialName;
+    findObject=reinterpret_cast<FindObject>(reinterpret_cast<void*>(findPuppet));
+    materialName=puppetName;
+    bossClass.state.base.field.super=&elfClass.state.base.field;
+    ue::State state{};
+    ue::StateFrame frame{};
+    frame.state=&state;
+    ue::Object hero{},rat{},elf{},boss{},ground{};
+    hero.stateFrame=&frame;
+    hero.objectClass=&puppetClass;
+    rat.objectClass=&ratClass;
+    elf.objectClass=&elfClass;
+    boss.objectClass=&bossClass;
+    ground.objectClass=&groundClass;
+    auto& isAttacking=state.base.field.object.name;
+
+    assert(!airAttack::landOn(&hero,&elf) && !airAttack::chainingHero);
+    isAttacking=1;
+    assert(!airAttack::landOn(&hero,&boss) && !airAttack::chainingHero);
+    assert(!airAttack::landOn(&hero,&elf) && airAttack::chainingHero==&hero);
+    assert(!airAttack::landOn(&hero,&elf));
+    isAttacking=0;
+    assert(airAttack::landOn(&hero,&elf) && airAttack::landOn(&hero,&rat));
+    assert(!airAttack::landOn(&hero,&ground) && !airAttack::landOn(&hero,&elf));
+    isAttacking=1;
+    airAttack::landOn(&hero,&rat);
+    isAttacking=0;
+    assert(!airAttack::landOn(&hero,&boss) && !airAttack::landOn(&hero,&rat));
+    findObject=oldFind;
+    materialName=oldName;
+}
+
 static void checkCameraInput() {
     using namespace cameraInput;
     for(int hz:{144,240,720,960,1000,4000}) for(float rate:{160.f,-160.f,500.f,-500.f,21600.f}) {
@@ -149,6 +194,7 @@ static void checkMenu() {
     GetTempPathW(MAX_PATH,path);
     assert(GetTempFileNameW(path,L"s2r",0,settings));
     checkCameraInput();
+    checkAirAttackChain();
     checkPad();
     objectClass=ownerClass; materialName=pageName; getStyle=buttonStyle;
     drawStyle=box; drawCaption=caption;

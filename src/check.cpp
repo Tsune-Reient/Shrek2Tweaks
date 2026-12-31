@@ -195,7 +195,7 @@ int main(int argc,char** argv) {
         while(more) { b=data.at(at++); v|=(b&127)<<shift;shift+=7;more=b&128; }
         return negative?-int(v):int(v);
     };
-    for(int n=1;n<=12890;++n) {
+    for(int n=1;n<=8209;++n) {
         compact(); compact(); at+=4; compact(); at+=4;
         auto size=compact(); auto offset=size?compact():0;
         if(n==8208 || n==8209) {
@@ -205,18 +205,6 @@ int main(int argc,char** argv) {
             for(int j=0;j+int(sizeof(suffix))<=size;++j)
                 count+=!std::memcmp(data.data()+offset+j,suffix,sizeof(suffix));
             assert(count==12 && u32(offset+19)==(n==8208?2660u:2781u));
-        }
-        if(n==12870 || n==12890) {
-            unsigned header=n==12870?23:22;
-            assert(size==(n==12870?63:62));
-            assert(u32(offset+header-4)==45);
-            const unsigned char restore[]={0x0f,0x1a,0x25,0x01,0xdd,0x02,0x1a,0x25,0x02,0xdd,0x02,
-                                           0x0f,0x1a,0x26,0x01,0xdd,0x02,0x1a,0x26,0x02,0xdd,0x02};
-            const unsigned char super[]={0x1c,0xd4,0x05,0x16};
-            const unsigned char idle[]={0x71,0x21,0x59,0x01,0x16,0x04,0x0b};
-            assert(!std::memcmp(data.data()+offset+header,super,sizeof(super)));
-            assert(!std::memcmp(data.data()+offset+header+4,restore,sizeof(restore)));
-            assert(!std::memcmp(data.data()+offset+header+4+sizeof(restore),idle,sizeof(idle)));
         }
     }
     return fwrite(data.data(),1,data.size(),stdout)!=data.size();

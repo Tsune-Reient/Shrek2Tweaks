@@ -44,7 +44,8 @@ struct StateFrame {
 struct Object {
     Byte unknown00[0x0c];
     StateFrame* stateFrame;
-    Byte unknown10[0x14];
+    Byte unknown10[0x10];
+    int name;
     Class* objectClass;
 };
 struct Field {
@@ -82,11 +83,14 @@ struct State {
 };
 struct Class {
     State state;
+    Byte unknown49c[0x50];
+    Byte* defaults;
 };
 static_assert(offsetof(StateFrame,code)==0x0c);
 static_assert(offsetof(StateFrame,state)==0x1c);
 static_assert(offsetof(StateFrame,latentAction)==0x28);
 static_assert(offsetof(Object,stateFrame)==0x0c);
+static_assert(offsetof(Object,name)==0x20);
 static_assert(offsetof(Object,objectClass)==0x24);
 static_assert(offsetof(Field,super)==0x2c);
 static_assert(offsetof(Field,next)==0x30);
@@ -99,6 +103,7 @@ static_assert(offsetof(Function,flags)==0x84);
 static_assert(offsetof(Function,code)==0x94);
 static_assert(offsetof(State,functions)==0x9c);
 static_assert(sizeof(State)==0x49c);
+static_assert(offsetof(Class,defaults)==0x4ec);
 
 constexpr int nativeSleep=256;
 constexpr int nativeFinishAnimation=261;
@@ -116,7 +121,9 @@ struct LevelInfo {
 };
 struct Actor {
     Object object;
-    Byte unknown28[0x74];
+    Byte unknown28[0x24];
+    Object* base;
+    Byte unknown50[0x4c];
     LevelInfo* level;
 };
 struct Pawn {
@@ -144,6 +151,7 @@ struct Level {
     Array<Object*> actors;
 };
 static_assert(offsetof(LevelInfo,game)==0x5ec);
+static_assert(offsetof(Actor,base)==0x4c);
 static_assert(offsetof(Actor,level)==0x9c);
 static_assert(offsetof(Pawn,weapon)==0x4ac);
 static_assert(offsetof(Pawn,selectedItem)==0x4b4);
@@ -232,6 +240,10 @@ template<class T>
 T* find(const wchar_t* path) {
     return findObject ? static_cast<T*>(findObject(nullptr,nullptr,path,0)) : nullptr;
 }
+bool isA(const Object* object,const wchar_t* path) {
+    auto ancestor=find<Class>(path);
+    return ancestor && derivesFrom(object->objectClass,ancestor);
+}
 template<class T>
 T* property(void* object,const wchar_t* path) {
     auto field=find<Property>(path);
@@ -244,6 +256,11 @@ void callScript(Object* object,Function* function) {
     static auto processEvent=Export<void>(L"Core.dll","?ProcessEvent@UObject@@UAEXPAVUFunction@@PAX1@Z");
     void* const none=nullptr;
     if(processEvent) ThisCall<void>(processEvent,object,function,none,none);
+}
+void enterState(Object* object,const wchar_t* path) {
+    static auto gotoState=Export<void>(L"Core.dll","?GotoState@UObject@@UAE?AW4EGotoState@@VFName@@@Z");
+    auto state=find<State>(path);
+    if(gotoState && state) ThisCall<int>(gotoState,object,state->base.field.object.name);
 }
 void* findMaterial(const wchar_t* name) {
     void* const anyPackage=reinterpret_cast<void*>(-1);
