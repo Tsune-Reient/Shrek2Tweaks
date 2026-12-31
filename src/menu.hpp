@@ -9,6 +9,7 @@
 // Rebuild expanded UE2 objects and their export entries.
 // The loader reads this private image. The original package is never opened
 // for writing. The offsets below are for the hash-checked KnowWonder release.
+// Never resize state code: saves store positions inside it. See docs/SCRIPT-EDITING.md.
 namespace menu {
 using Image = std::vector<unsigned char>;
 constexpr std::size_t stockSize = 3109886;

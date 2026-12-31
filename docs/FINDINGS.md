@@ -1,5 +1,7 @@
 # Shrek 2 ASI implementation and verification
 
+**Before editing any script, read [Editing UnrealScript without breaking saves](SCRIPT-EDITING.md).**
+
 ## Current status
 
 ### 2026-12-31 — verified integrated update and save-menu fixes
