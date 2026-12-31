@@ -9,13 +9,14 @@
 namespace shell {
 using String=std::wstring;
 struct Item { String text,note; };
-struct Command { const wchar_t *name,*usage,*note; };
+enum Values { None, Maps, Tags, Classes }; // what the first argument names
+struct Command {
+    String name,usage,owner;
+    std::vector<String> choices; // fixed first arguments
+    Values values=None;
+};
 enum Key { Left, Right, WordLeft, WordRight, Home, End, Up, Down, Tab, BackTab,
            Backspace, Delete, KillWord, KillStart, KillEnd, Enter, Escape };
-
-constexpr Command commands[]={
-#include "commands.inc"
-};
 
 inline bool same(const String& a,const String& b) {
     return a.size()==b.size() && std::equal(a.begin(),a.end(),b.begin(),
@@ -28,10 +29,6 @@ inline bool contains(const String& text,const String& part) {
     return std::search(text.begin(),text.end(),part.begin(),part.end(),
         [](wchar_t x,wchar_t y){ return std::towlower(x)==std::towlower(y); })!=text.end();
 }
-inline const Command* find(const String& name) {
-    for(auto& c:commands) if(same(name,c.name)) return &c;
-    return nullptr;
-}
 
 struct Editor {
     static constexpr size_t limit=500;
@@ -40,8 +37,13 @@ struct Editor {
     std::vector<String> history; // oldest first
     std::vector<Item> items;     // completion list, empty when closed
     int pick=-1;
-    // Values for a command's first argument, such as map or event names.
-    std::function<std::vector<Item>(const String&)> arguments;
+    std::vector<Command> commands; // sorted by name
+    std::function<std::vector<Item>(Values)> arguments;
+
+    const Command* find(const String& name) const {
+        for(auto& c:commands) if(same(name,c.name)) return &c;
+        return nullptr;
+    }
 
     void set(const String& text) { line=text; caret=line.size(); reset(); }
     void insert(const String& text) {
@@ -74,7 +76,9 @@ struct Editor {
             // Only the first argument has known values.
             String before=line.substr(from,word-from);
             auto space=before.find(L' ');
-            if(arguments && before.find_first_not_of(L' ',space)==String::npos) all=arguments(before.substr(0,space));
+            auto c=before.find_first_not_of(L' ',space)==String::npos ? find(before.substr(0,space)) : nullptr;
+            if(c && c->values && arguments) all=arguments(c->values);
+            if(c) for(auto& choice:c->choices) all.push_back({choice,L""});
         }
         for(auto& i:all) if(starts(i.text,typed)) out.push_back(i);
         if(out.empty()) for(auto& i:all) if(contains(i.text,typed)) out.push_back(i);
@@ -142,8 +146,7 @@ private:
     int recalled=-1;      // history index while searching
     String query;
     static String usage(const Command& c) {
-        String s=c.usage;
-        return s.empty() || !*c.note ? s+c.note : s+L"  "+c.note;
+        return c.usage.empty() || c.owner.empty() ? c.usage+c.owner : c.usage+L"  "+c.owner;
     }
     void reset() { items.clear(); pick=-1; recalled=-1; }
     size_t previousWord() const {
@@ -175,7 +178,7 @@ private:
         if(found.size()==1) {
             replace(found[0].text);
             auto c=name ? find(found[0].text) : nullptr;
-            if(c && *c->usage && caret==line.size()) insert(L" ");
+            if(c && !c->usage.empty() && caret==line.size()) insert(L" ");
             return;
         }
         String common=found[0].text,typed=line.substr(from,caret-from);

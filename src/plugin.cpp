@@ -13,11 +13,13 @@
 #include <cwchar>
 #include <string>
 #include <map>
+#include <deque>
 #include "movie.hpp"
 #include "close.hpp"
 #include "hud.hpp"
 #include "menu.hpp"
 #include "shell.hpp"
+#include "commands.hpp"
 #include "ini.hpp"
 
 static_assert(sizeof(void*) == 4, "Build for Win32");
@@ -397,6 +399,7 @@ namespace console {
 extern Byte* level;
 bool typing(Byte*);
 bool press(Byte*,int);
+int run(Byte*,Byte*);
 void draw(Byte*,void*,float,float);
 }
 using WrappedPrint = void (__thiscall *)(Byte*,int,int*,int*,void*,float,float,int,const wchar_t*);
@@ -1120,6 +1123,7 @@ GetClass objectClass;
 GetStyle getStyle;
 DrawStyle drawStyle;
 DrawCaption drawCaption;
+DWORD* importSlot(HMODULE module,const char* name,const char* library="kernel32.dll");
 #include "console.hpp"
 
 struct HudOption {
@@ -2050,8 +2054,6 @@ scaleFrame(DWORD* bink,int pitch,void* dest,const Surface* surface) {
     if(rgb32) movie::fit(frame.data(),sw,sh,static_cast<DWORD*>(dest),pitch,w,h);
     else movie::fit(frame.data(),sw,sh,static_cast<WORD*>(dest),pitch,w,h);
 }
-
-DWORD* importSlot(HMODULE module,const char* name,const char* library="kernel32.dll");
 
 void hookScale(HMODULE wrapper) {
     auto slot=wrapper ? importSlot(wrapper,"Direct3DCreate9","d3d9.dll") : nullptr;

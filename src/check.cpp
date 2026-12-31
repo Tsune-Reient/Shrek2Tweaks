@@ -3,6 +3,7 @@
 #include <cassert>
 #include "menu.hpp"
 #include "shell.hpp"
+#include "commands.hpp"
 #include "ini.hpp"
 #include <fstream>
 #include <cstdio>
@@ -77,16 +78,38 @@ static void checkIni() {
     assert(ini::merge(kept,options)==kept);
 }
 
+static void checkCommands() {
+    // OPEN; then STAT whose block tests FPS; then GOD in a network handler, which is not a command.
+    std::vector<uint8_t> image(1024);
+    constexpr uint32_t base=0x10000000,slot=0x20;
+    size_t at=0x100;
+    auto bytes=[&](std::initializer_list<int> list) { for(int b:list) image[at++]=uint8_t(b); };
+    auto address=[&](uint32_t offset) { offset+=base; std::memcpy(&image[at],&offset,4); at+=4; };
+    auto name=[&](uint32_t offset,const char* s) { for(;*s;++s,offset+=2) image[offset]=*s; };
+    name(0x40,"OPEN"); name(0x60,"STAT"); name(0x80,"FPS"); name(0xa0,"GOD");
+    bytes({0x8b,0x3d}); address(slot);                                                       // mov edi,[ParseCommand]
+    bytes({0x8d,0x45,8,0x68}); address(0x40); bytes({0x50,0xff,0xd7,0x83,0xc4,8,0x85,0xc0,0x74,6}); // call edi; je
+    bytes({0x8b,0x3d}); address(0x24);                                                       // the block reuses edi
+    bytes({0x8d,0x45,8,0x68}); address(0x60); bytes({0x50,0xff,0xd7,0x83,0xc4,8,0x3b,0xc3,0x0f,0x84,24,0,0,0});
+    bytes({0x8d,0x4d,8,0x68}); address(0x80); bytes({0x51,0xff,0x15}); address(slot); bytes({0x83,0xc4,8,0x85,0xc0,0x74,0});
+    bytes({0x90,0x90,0x90,0x90,0x90,0x90,0x90,0x90,0x90,0x90,0x90,0x90});
+    bytes({0x8d,0x45,12,0x68}); address(0xa0); bytes({0x50,0xff,0xd7,0x83,0xc4,8,0x85,0xc0,0x74,0});
+    auto found=commands::scan(image.data(),image.size(),base,0x100,0x300,slot,0);
+    assert(found.size()==3);
+    assert(found[0].name==L"open" && found[0].parent==-1);
+    assert(found[1].name==L"stat" && found[1].parent==-1);
+    assert(found[2].name==L"fps" && found[2].parent==1);
+}
+
 static void checkShell() {
     using namespace shell;
-    for(size_t i=1;i<std::size(commands);++i) // sorted and unique
-        assert(std::lexicographical_compare(commands[i-1].name,commands[i-1].name+wcslen(commands[i-1].name),
-            commands[i].name,commands[i].name+wcslen(commands[i].name),
-            [](wchar_t a,wchar_t b){ return std::towlower(a)<std::towlower(b); }));
     Editor e;
-    e.arguments=[](const String& c) {
+    e.commands={{L"AddCoins",L"<int amount>",L"CheatManager",{},None},{L"God",L"",L"CheatManager",{},None},
+                {L"open",L"<map>",L"Engine",{},Maps},{L"SloMo",L"<float t>",L"CheatManager",{},None},
+                {L"stat",L"<fps|none>",L"Engine",{L"fps",L"none"},None}};
+    e.arguments=[](Values values) {
         std::vector<Item> maps;
-        if(same(c,L"open")) for(auto m:{L"3_The_Hunt_Part1",L"3_The_Hunt_Part2",L"Credits"}) maps.push_back({m,L""});
+        if(values==Maps) for(auto m:{L"3_The_Hunt_Part1",L"3_The_Hunt_Part2",L"Credits"}) maps.push_back({m,L""});
         return maps;
     };
     // Editing in the middle of the line.
@@ -100,7 +123,7 @@ static void checkShell() {
     e.key(KillEnd); assert(e.line.empty());
     // A unique match completes with a space for its argument, whose usage is shown.
     e.set(L"addco"); assert(e.suggestion()==L"ins");
-    e.key(Tab); assert(e.line==L"AddCoins " && e.items.empty() && e.hint()==L"<amount>");
+    e.key(Tab); assert(e.line==L"AddCoins " && e.items.empty() && e.hint()==L"<int amount>");
     // Several matches extend to the common prefix, then cycle. Escape restores.
     e.set(L"open 3"); e.key(Tab);
     assert(e.line==L"open 3_The_Hunt_Part" && e.items.size()==2);
@@ -111,6 +134,7 @@ static void checkShell() {
     assert(!e.key(Enter));                                           // runs
     e.set(L"open 1 cred"); assert(e.candidates().empty());           // first argument only
     e.set(L"god | open cred"); e.key(Tab); assert(e.line==L"god | open Credits");
+    e.set(L"stat f"); e.key(Tab); assert(e.line==L"stat fps");
     e.set(L"zzz"); e.key(Tab); assert(e.line==L"zzz" && e.items.empty());
     // History moves repeats to the end, suggests the newest and searches by content.
     for(auto s:{L"open Credits",L"slomo 2",L"open Credits",L"  "}) { e.set(s); e.remember(); }
@@ -128,6 +152,7 @@ static void checkShell() {
 int main(int argc,char** argv) {
     checkHud();
     checkShell();
+    checkCommands();
     checkIni();
     checkMovies();
     if (argc != 2) return 2;

@@ -168,11 +168,12 @@ The change takes effect immediately and saves to `System/Shrek2Widescreen.ini`. 
 - The Direct3D menu checks 43 candidate sizes against the device and color depth. Software mode retains the original list. The legacy MaxResWidth clamp is skipped.
 - The perspective camera keeps the original vertical framing and expands the horizontal view. The book and menu controls remain centered. The cursor moves across the full display.
 - Remap **Console** under **Options → Game**. It starts on your existing console key or Tab if available. Reset restores Tab. The prompt starts at the left edge and uses the full screen width.
-- The console edits, completes and remembers commands. Recognized commands turn blue and unknown ones red.
-  - **Tab** completes commands, map names for `open` and event names from the current level for `causeevent`. With several matches it opens a list: **Tab**, **Shift+Tab**, **Up** and **Down** choose, **Enter** accepts and **Escape** closes it.
+- The console edits, completes and remembers commands, and shows their output. Recognized commands turn blue and unknown ones red.
+  - **Tab** completes commands and their first argument: options such as `stat fps`, maps, and the events, tags and actor classes of the current level. Everything is read from the running game, so the list follows the level and character. With several matches it opens a list: **Tab**, **Shift+Tab**, **Up** and **Down** choose, **Enter** accepts and **Escape** closes it.
   - A dimmed suggestion comes from your history or the command list. **Right** or **End** accepts it, **Ctrl+Right** accepts one word.
   - **Up** and **Down** search history for what you typed. The last 500 commands are kept in `System/Shrek2Widescreen.history`.
   - **Left**, **Right**, **Home**, **End**, **Delete** and **Ctrl+Left/Right** move and edit. **Ctrl+W**, **Ctrl+U** and **Ctrl+K** delete a word, to the start and to the end. **Ctrl+C** copies the line and **Ctrl+V** pastes.
+  - Output appears above the prompt, and the console stays open while there is some to read. A command without output closes it. **Page Up**, **Page Down** and the mouse wheel scroll, and **Ctrl+L** clears.
   - **Escape** closes the list, then clears the line, then closes the console.
 - Focused sliders check bounds before consuming another control's mouse release. Dragging remains available. Back and Escape use the same return action, with the duplicate front-end sound removed.
 - Wanted posters stay centered both during gameplay and when opened from the pause menu. The hover frame and click area cover the full display, including both side margins. Potion menu shading also reaches the edges. The FGM Drive Thru uses the potion menu’s translucent shading on both sides. The shop artwork, inventory and buttons stay centered.

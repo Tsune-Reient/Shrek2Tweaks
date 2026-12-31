@@ -3,7 +3,7 @@ FLAGS = -std=c++17 -Wall -Wextra -O2
 all: build/Shrek2Widescreen.asi
 
 build/Shrek2Widescreen.asi build/check-layout.exe build/check-scale.exe: src/saves.hpp src/art.hpp src/dialogue.hpp src/english_only.inc src/gamepad.hpp src/camera.hpp
-build/Shrek2Widescreen.asi build/check-layout.exe build/check-scale.exe: src/world.hpp src/factory.hpp src/console.hpp src/shell.hpp src/commands.inc src/ini.hpp
+build/Shrek2Widescreen.asi build/check-layout.exe build/check-scale.exe: src/world.hpp src/factory.hpp src/console.hpp src/shell.hpp src/commands.hpp src/ini.hpp
 
 build:
 	mkdir -p build
@@ -17,7 +17,7 @@ LDLIBS = -lbcrypt -lshell32 -lgdi32
 build/Shrek2Widescreen.asi: src/plugin.cpp src/scale.hpp src/depth.hpp src/advanced.hpp src/bindings.hpp src/tutorial.hpp src/language.hpp src/display.hpp src/close.hpp src/hooks.S src/bars.inc src/menu.hpp src/poster.h src/hud.hpp src/movie.hpp | build
 	$(CXX32) $(FLAGS) -shared -static -s -Wl,--no-insert-timestamp -o $@ src/plugin.cpp src/hooks.S $(LDLIBS)
 
-build/check: src/ini.hpp src/shell.hpp src/commands.inc src/check.cpp src/menu.hpp src/poster.h src/hud.hpp src/movie.hpp | build
+build/check: src/ini.hpp src/shell.hpp src/commands.hpp src/check.cpp src/menu.hpp src/poster.h src/hud.hpp src/movie.hpp | build
 	$(CXX) $(FLAGS) -o $@ src/check.cpp
 
 test: build/check all

@@ -71,6 +71,7 @@ int __fastcall routeKey(Byte* master,void*,int key,int action,float delta) {
     // While typing, the key bound to Type is an ordinary character.
     const bool typing=::console::typing(console);
     if(typing && ::console::press(console,key)) return 1;
+    if(typing && key==VK_RETURN) return ::console::run(master,console);
     auto input=*reinterpret_cast<Byte**>(vp+0x70);
     if(!input) return keyEvent(master,key,action,delta);
     Byte saved=console[56];
