@@ -74,6 +74,17 @@ static void checkAirAttackChain() {
     isAttacking=0;
     assert(airAttack::landOn(&hero,&elf) && airAttack::landOn(&hero,&rat));
     assert(!airAttack::landOn(&hero,&ground) && !airAttack::landOn(&hero,&elf));
+    airAttack::pendingLandingRestore=&hero;
+    assert(airAttack::endOnGround(&hero,&ground));
+    assert(airAttack::endOnGround(&hero,nullptr));
+    assert(!airAttack::endOnGround(&hero,&rat));
+    assert(!airAttack::endOnGround(&hero,&elf));
+    assert(!airAttack::endOnGround(&npc,&ground));
+    isAttacking=1;
+    assert(!airAttack::endOnGround(&hero,&ground));
+    isAttacking=0;
+    airAttack::pendingLandingRestore=nullptr;
+    assert(!airAttack::endOnGround(&hero,&ground));
     isAttacking=1;
     airAttack::landOn(&hero,&rat);
     isAttacking=0;

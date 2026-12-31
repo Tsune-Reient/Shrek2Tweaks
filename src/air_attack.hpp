@@ -65,7 +65,7 @@ void restoreLandingAnimations(ue::Object* pawn) {
     if(current && original) *current=*original;
 }
 // The original air-attack notifies use the attack landing sequences. Wait
-// until the entire stock rebound/landing has finished, not each enemy bounce.
+// until the rebound chain reaches a real non-enemy surface, not each enemy bounce.
 void finishTick() {
     resetIfNotPlayer();
     if(chainingHero && ue::At<Byte>(const_cast<ue::Object*>(chainingHero),65)!=2)
@@ -75,6 +75,35 @@ void finishTick() {
         restoreLandingAnimations(pendingLandingRestore);
         pendingLandingRestore=nullptr;
     }
+}
+
+// APawn::processLanded knows the actual hit actor before eventLanded plays
+// the landing animation. Resume normal landing only after an enemy rebound.
+using ProcessLanded=void (__thiscall *)(ue::Object*,Position,ue::Object*,float,int);
+ProcessLanded processLanded;
+bool endOnGround(ue::Object* hero,ue::Object* hit) {
+    return pendingLandingRestore==hero && isPlayerHero(hero) &&
+        !isAttacking(hero) && (!hit || !isEnemy(hit));
+}
+void __fastcall __attribute__((force_align_arg_pointer))
+onProcessLanded(ue::Object* hero,void*,Position normal,ue::Object* hit,float dt,int iteration) {
+    bool ending=endOnGround(hero,hit);
+    auto landing=ending?ue::property<LandingAnimations>(hero,L"KWGame.KWPawn.LandAnims"):nullptr;
+    LandingAnimations saved{};
+    if(landing) {
+        saved=*landing;
+        restoreLandingAnimations(hero);
+    }
+    processLanded(hero,normal,hit,dt,iteration);
+    // A failed native floor validation may leave the pawn falling.
+    if(landing && pendingLandingRestore==hero && ue::At<Byte>(hero,65)==2)
+        *landing=saved;
+}
+bool installLandingHook(Byte* engine) {
+    auto site=engine+0x63bb;
+    if(std::memcmp(site,"\xe9\x10\x1c\x18\x00",5)) return false;
+    processLanded=reinterpret_cast<ProcessLanded>(engine+0x187fd0);
+    return branch(site,onProcessLanded,5,true);
 }
 
 bool landOn(ue::Object* hero,ue::Object* target) {

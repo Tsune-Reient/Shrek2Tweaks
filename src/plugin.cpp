@@ -1106,6 +1106,7 @@ bool engine(Byte* b) {
         if(!geyser::install(natives)) log("Geyser damage grace hook failed");
         if(!cameraInput::install(natives)) log("Camera fractional input hook failed");
         if(!airAttack::installDamageHooks(natives,core)) log("Air attack damage hooks unavailable");
+        if(!airAttack::installLandingHook(b)) log("Air attack ground landing hook unavailable");
         originalRand=natives[0xa7];
         DWORD hook=DWORD(blinkRand);
         if(!writeBytes(natives+0xa7,&hook,4)) log("Blink hook failed");
