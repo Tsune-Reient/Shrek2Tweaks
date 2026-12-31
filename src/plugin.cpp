@@ -1007,6 +1007,7 @@ bool install(Rand* natives) {
 #include "factory.hpp"
 #include "cheats.hpp"
 #include "air_attack.hpp"
+#include "difficulty.hpp"
 namespace pad { void tick(float); }
 namespace tutorial { void repairSkippedAction(); }
 namespace bindings { void consoleKey(Byte*); }
@@ -1106,6 +1107,8 @@ bool engine(Byte* b) {
         if(!geyser::install(natives)) log("Geyser damage grace hook failed");
         if(!cameraInput::install(natives)) log("Camera fractional input hook failed");
         if(!airAttack::installDamageHooks(natives,core)) log("Air attack damage hooks unavailable");
+        if(!difficulty::install(natives,core)) log("Difficulty hooks unavailable");
+        else log("Difficulty: damage modifiers available");
         if(!airAttack::installLandingHook(b)) log("Air attack ground landing hook unavailable");
         originalRand=natives[0xa7];
         DWORD hook=DWORD(blinkRand);
@@ -1153,12 +1156,13 @@ struct HudOption {
 #include "options.hpp"
 #include "console.hpp"
 #include "puss.hpp"
-enum Setting { Mode, RefreshRate, Hud, Scale, Sharpness, TextLanguage, VoiceLanguage, Typeface, SkipMovies, SkipBook, ImprovedPuss,
+enum Setting { Mode, RefreshRate, Hud, Scale, Sharpness, TextLanguage, VoiceLanguage, Typeface, SkipMovies, SkipBook, ImprovedPuss, Difficulty,
                Sensitivity, PadLink, Extra, PadButton=Extra+advancedConfig::count };
 struct Choice : HudOption {
     int setting;
     explicit Choice(int id=Extra):setting(id) {}
     bool enabled() const {
+        if(setting==Difficulty) return difficulty::installed;
         if(setting==RefreshRate) return display::mode==display::fullscreen;
         if(setting==Sharpness) return scale::device && scale::percent>100;
         return setting!=Scale || scale::device;
@@ -1172,6 +1176,7 @@ struct Choice : HudOption {
         if(setting==Typeface) return language::fontIndex;
         if(setting==SkipMovies || setting==SkipBook) return tutorial::skip[setting-SkipMovies];
         if(setting==ImprovedPuss) return puss::improved;
+        if(setting==Difficulty) return difficulty::mode;
         if(setting==Mode) return display::mode;
         if(setting==RefreshRate) return display::rateIndex();
         if(setting==Hud) return edges ? 0 : 1;
@@ -1200,6 +1205,7 @@ struct Choice : HudOption {
             else log("Unable to save skip setting");
         }
         else if(setting==ImprovedPuss) puss::select(item);
+        else if(setting==Difficulty) difficulty::select(item);
         else if(setting==Typeface) {
             if(WritePrivateProfileStringW(L"Language",L"Font",language::fonts[item],settings))
                 language::loadFont();
@@ -1320,7 +1326,7 @@ struct Choice : HudOption {
 };
 Choice modeButton{Mode},rateButton{RefreshRate},option{Hud},renderOption{Scale},sharpOption{Sharpness};
 Choice textLanguage{TextLanguage},voiceLanguage{VoiceLanguage},typeface{Typeface};
-Choice skipMovies{SkipMovies},skipBook{SkipBook},improvedPuss{ImprovedPuss};
+Choice skipMovies{SkipMovies},skipBook{SkipBook},improvedPuss{ImprovedPuss},difficultyChoice{Difficulty};
 Choice extra[advancedConfig::count];
 Choice sensitivity{Sensitivity},padLink{PadLink},padButtons[std::size(pad::buttons)];
 std::vector<Choice*> choices;
@@ -1357,6 +1363,8 @@ void showPage(Page page) {
         choices.push_back(&skipBook);
         improvedPuss.setCount(2);
         choices.push_back(&improvedPuss);
+        difficultyChoice.setCount(difficulty::Count);
+        choices.push_back(&difficultyChoice);
         sensitivity.setCount(10);
         choices.push_back(&sensitivity);
         choices.push_back(&padLink);
@@ -1805,6 +1813,7 @@ drawAdvanced(Byte* controller,Byte* canvas) {
         else if(r.setting==TextLanguage || r.setting==VoiceLanguage)
             name=language::packs[item].name.c_str();
         else if(r.setting>=SkipMovies && r.setting<=ImprovedPuss) name=item?L"On":L"Off";
+        else if(r.setting==Difficulty) name=language::text.russian()?difficulty::russian[item]:difficulty::names[item];
         else if(r.setting==Sensitivity) swprintf(value,48,L"%d%%",(item+1)*25);
         else if(r.setting==Sharpness) swprintf(value,48,L"%d%%",item*10);
         else if(r.setting>=PadButton) name=pad::labels[item];
@@ -1836,7 +1845,7 @@ drawAdvanced(Byte* controller,Byte* canvas) {
         else drawCaption(style,canvas,0,r.x+body*.035f,top,body*.965f,line,0,name);
     };
     constexpr Text titles[]={L"DISPLAY MODE",L"REFRESH RATE",L"HUD POSITION",L"RENDER SCALE",L"SHARPNESS",
-                             L"TEXT LANGUAGE",L"VOICE LANGUAGE",L"FONT",L"SKIP INTRO MOVIES",L"SKIP BOOK INTRO",L"IMPROVED PUSS BOOTS",L"GAMEPAD SENSITIVITY"};
+                             L"TEXT LANGUAGE",L"VOICE LANGUAGE",L"FONT",L"SKIP INTRO MOVIES",L"SKIP BOOK INTRO",L"IMPROVED PUSS BOOTS",L"DIFFICULTY",L"GAMEPAD SENSITIVITY"};
     Text hint=nullptr;
     for(auto c:choices) {
         auto& r=*c;
@@ -1854,7 +1863,12 @@ drawAdvanced(Byte* controller,Byte* canvas) {
         Text title=r.setting>=PadButton ? pad::buttonName(r.setting-PadButton) :
                    r.setting<Extra ? titles[r.setting] : fields[r.setting-Extra].label;
         bool highlighted=popup ? popup==c : keyboardFocus ? focused : r.hover();
-        if(highlighted)
+        if(highlighted && r.setting==Difficulty) {
+            constexpr Text en[]={L"Original damage",L"Receive twice the damage",L"Receive four times the damage",L"Receive 8x damage; enemies take half damage",L"One hit kills you or regular enemies"};
+            constexpr Text ru[]={L"Оригинальный урон",L"Получаемый урон x2",L"Получаемый урон x4",L"Урон по герою x8; по врагам вдвое меньше",L"Герой и обычные враги погибают от одного удара"};
+            int item=r.pending>=0?r.pending:r.selected();
+            hint=language::text.russian()?ru[item]:en[item];
+        } else if(highlighted)
             hint=r.setting>=PadButton ? language::caption(L"Choose the gameplay action for this button") : language::optionHint(title);
         // The disabled skin selects a different font and transparent ink.
         // Keep normal glyphs and tint their tiles, not the dropdown borders.
@@ -2145,6 +2159,7 @@ void start() {
     for(int i=0;i<2;++i) tutorial::skip[i]=GetPrivateProfileIntW(L"Game",tutorial::keysIntro[i],0,settings)!=0;
     puss::load();
     airAttack::load();
+    difficulty::load();
     if (!verify(L"Core.dll","88900e10c884dde432e0c7216a81f928a608eabdae4194d7eeaaa2cfaf58884e") ||
         !verify(L"Engine.dll","977a1595276bc87836c03f489391b98b3a4b612ba50d5e243b560365ad397b85") ||
         !verify(L"GUI.dll","8a964d576f315ddc6a3bbcf4b86d44c36a7d86ae70a350f7bf78a75f38fe7e08") ||

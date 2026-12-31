@@ -64,6 +64,7 @@ Text caption(Text value) {
         {L"SKIP INTRO MOVIES",L"ПРОПУСК ЗАСТАВОК"},
         {L"SKIP BOOK INTRO",L"ПРОПУСК АНИМАЦИИ КНИГИ"},
         {L"IMPROVED PUSS BOOTS",L"УЛУЧШЕННЫЙ КОТ"},
+        {L"DIFFICULTY",L"СЛОЖНОСТЬ"},
         {L"ADVANCED VIDEO",L"ВИДЕО"},
         {L"ADVANCED GAME",L"ИГРА"},
         {L"ADVANCED SOUND",L"ЗВУК"},

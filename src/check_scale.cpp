@@ -31,6 +31,21 @@ static void* __cdecl findPuppet(void*,void*,const wchar_t* path,int) {
 static const wchar_t* __thiscall puppetName(void* object) {
     return static_cast<ue::Object*>(object)->name ? L"stateStartAirAttack" : L"StateIdle";
 }
+static void checkDifficulty() {
+    using namespace difficulty;
+    assert(playerAmount(Easy,5,100)==5 && playerAmount(Normal,5,100)==10);
+    assert(playerAmount(Hard,5,100)==20 && playerAmount(ShrekMustDie,5,100)==40);
+    assert(playerAmount(HappilyEverAfter,1,100)==100);
+    assert(playerAmount(HappilyEverAfter,5,3.5f)==5);
+    assert(playerAmount(Hard,-1,100)==-1 && playerAmount(Hard,0,100)==0);
+    assert(playerAmount(Hard,INT_MAX,100)==INT_MAX);
+    assert(enemyAmount(ShrekMustDie,1,4,false)==.5f);
+    assert(enemyAmount(ShrekMustDie,4,4,true)==4);
+    assert(enemyAmount(HappilyEverAfter,1,4,false)==4);
+    assert(enemyAmount(HappilyEverAfter,0,4,false)==0);
+    assert(enemyAmount(Normal,1,4,false)==1);
+    assert(parse(L"hard")==Hard && parse(L"unknown")==Easy);
+}
 static void checkAirAttackChain() {
     auto oldFind=findObject;
     auto oldName=materialName;
@@ -685,6 +700,7 @@ static void checkMenu() {
         assert(state()==expected);
         assert(GetPrivateProfileIntW(L"Video",L"RenderScale",0,settings)==100);
         assert(GetPrivateProfileIntW(L"Game",L"ImprovedPuss",0,settings)==1);
+        difficulty::load(); assert(difficulty::mode==difficulty::Easy);
         scale::setSharpness(20);
         WritePrivateProfileStringW(nullptr,nullptr,nullptr,settings);
         std::string text(8192,0);
@@ -711,7 +727,22 @@ static void checkMenu() {
     skipMovies.select(1);
     skipBook.select(0);
     assert(GetPrivateProfileIntW(L"Game",L"SkipIntroMovies",0,settings)==1 && !skipBook.selected());
-    assert(choices.size()==9 && indexOf(&improvedPuss)>=0);
+    assert(choices.size()==10 && indexOf(&improvedPuss)>=0 && indexOf(&difficultyChoice)>=0);
+    difficulty::installed=true;
+    for(int i=0;i<difficulty::Count;++i) {
+        difficultyChoice.select(i);
+        difficulty::mode=difficulty::Easy;
+        difficulty::load();
+        assert(difficultyChoice.selected()==i);
+    }
+    assert(difficultyChoice.count==difficulty::Count);
+    difficultyChoice.toggle();
+    assert(difficultyChoice.open);
+    difficultyChoice.input(VK_UP,1);
+    assert(difficultyChoice.pending==difficulty::ShrekMustDie);
+    difficultyChoice.input(VK_RETURN,3);
+    assert(!difficultyChoice.open && difficultyChoice.selected()==difficulty::ShrekMustDie);
+    difficultyChoice.select(difficulty::Easy);
     assert(!puss::isStop(puss::idle,0x10c) && !puss::isStop(puss::idle,0x120) && puss::isStop(puss::idle,0xdf));
     improvedPuss.select(0);
     assert(GetPrivateProfileIntW(L"Game",L"ImprovedPuss",1,settings)==0 && !improvedPuss.selected());
@@ -1113,6 +1144,7 @@ static void checkTurns(const char* path) {
 }
 
 int main(int argc,char** argv) {
+    checkDifficulty();
     if(argc==2) checkTurns(argv[1]);
     HWND window=CreateWindowA("STATIC","Scale test",WS_OVERLAPPEDWINDOW,0,0,640,480,
                               nullptr,nullptr,GetModuleHandleA(nullptr),nullptr);

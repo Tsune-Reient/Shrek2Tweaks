@@ -3,7 +3,7 @@ FLAGS = -std=c++17 -Wall -Wextra -O2
 all: build/Shrek2Widescreen.asi
 
 build/Shrek2Widescreen.asi build/check-layout.exe build/check-scale.exe: src/saves.hpp src/art.hpp src/dialogue.hpp src/english_only.inc src/gamepad.hpp src/camera.hpp
-build/Shrek2Widescreen.asi build/check-layout.exe build/check-scale.exe: src/world.hpp src/factory.hpp src/cheats.hpp src/air_attack.hpp src/console.hpp src/console_format.hpp src/console_output.hpp src/console_history.hpp src/console_view.hpp src/completion.hpp src/options.hpp src/shell.hpp src/commands.hpp src/ini.hpp src/engine.hpp src/puss.hpp
+build/Shrek2Widescreen.asi build/check-layout.exe build/check-scale.exe: src/world.hpp src/factory.hpp src/cheats.hpp src/air_attack.hpp src/difficulty.hpp src/console.hpp src/console_format.hpp src/console_output.hpp src/console_history.hpp src/console_view.hpp src/completion.hpp src/options.hpp src/shell.hpp src/commands.hpp src/ini.hpp src/engine.hpp src/puss.hpp
 
 build:
 	mkdir -p build
