@@ -118,7 +118,7 @@ Text optionHint(Text title) {
         {L"GAMEPAD",L"Change gameplay button bindings",L"Измените назначение кнопок геймпада"},
         {L"SKIP INTRO MOVIES",L"Skip the opening movies when the game starts",L"Пропускайте видеоролики при запуске игры"},
         {L"SKIP BOOK INTRO",L"Skip the camera flight to the menu book",L"Пропускайте полёт камеры к книге меню"},
-        {L"SKIP PUSS PAUSES",L"Puss no longer stops between moves in his boss fight. Restart to apply",L"Кот не останавливается между атаками в бою. Нужен перезапуск"},
+        {L"SKIP PUSS PAUSES",L"Puss fights without stopping between moves and at double speed",L"Кот сражается без остановок и вдвое быстрее"},
         {L"EAX",L"Enable environmental audio effects",L"Включите звуковые эффекты окружения"},
         {L"3D SOUND",L"Enable positional sound effects",L"Включите объёмные звуковые эффекты"}
     };

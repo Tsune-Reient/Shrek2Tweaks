@@ -330,13 +330,27 @@ bool press(Byte* c,int code) {
     case VK_DOWN: k=shell::Down; break;
     case VK_TAB: k=shift?shell::BackTab:shell::Tab; break;
     case VK_BACK: k=ctrl?shell::KillWord:shell::Backspace; break;
-    case VK_DELETE: k=shell::Delete; break;
+    case VK_DELETE: k=ctrl?shell::KillNext:shell::Delete; break;
     case VK_RETURN: k=shell::Enter; break;
     case VK_ESCAPE: k=shell::Escape; break;
     }
     if(ctrl) switch(code) {
     case 'A': k=shell::Home; break;
-    case 'E': case 'F': k=shell::End; break;
+    case 'E': k=shell::End; break;
+    case 'B': k=shell::Left; break;
+    case 'F': k=shell::Right; break;
+    case 'P': k=shell::Up; break;
+    case 'N': k=shell::Down; break;
+    case 'H': k=shell::Backspace; break;
+    case 'Y': k=shell::Yank; break;
+    case 'D':
+        if(editor.line.empty()) { // like a shell, leave
+            shown=false;
+            bindings::keyEvent(*reinterpret_cast<Byte**>(display::viewportPtr+88),VK_ESCAPE,1,0);
+            return true;
+        }
+        k=shell::Delete;
+        break;
     case 'W': k=shell::KillWord; break;
     case 'U': k=shell::KillStart; break;
     case 'K': k=shell::KillEnd; break;

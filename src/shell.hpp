@@ -16,7 +16,7 @@ struct Command {
     Values values=None;
 };
 enum Key { Left, Right, WordLeft, WordRight, Home, End, Up, Down, Tab, BackTab,
-           Backspace, Delete, KillWord, KillStart, KillEnd, Enter, Escape };
+           Backspace, Delete, KillWord, KillNext, KillStart, KillEnd, Yank, Enter, Escape };
 
 inline bool same(const String& a,const String& b) {
     return a.size()==b.size() && std::equal(a.begin(),a.end(),b.begin(),
@@ -132,9 +132,11 @@ struct Editor {
         case End: if(caret<line.size()) caret=line.size(); else insert(rest); break;
         case Backspace: if(caret) line.erase(--caret,1); break;
         case Delete: if(caret<line.size()) line.erase(caret,1); break;
-        case KillWord: { size_t to=caret; caret=previousWord(); line.erase(caret,to-caret); break; }
-        case KillStart: line.erase(0,caret); caret=0; break;
-        case KillEnd: line.erase(caret); break;
+        case KillWord: kill(previousWord(),caret); break;
+        case KillNext: kill(caret,nextWord(line,caret)); break;
+        case KillStart: kill(0,caret); break;
+        case KillEnd: kill(caret,line.size()); break;
+        case Yank: insert(killed); break;
         default: break;
         }
         return true;
@@ -145,6 +147,13 @@ private:
     String original;
     int recalled=-1;      // history index while searching
     String query;
+    String killed;        // last text removed by a Kill key
+    void kill(size_t a,size_t b) {
+        if(a==b) return;
+        killed=line.substr(a,b-a);
+        line.erase(a,b-a);
+        caret=a;
+    }
     static String usage(const Command& c) {
         return c.usage.empty() || c.owner.empty() ? c.usage+c.owner : c.usage+L"  "+c.owner;
     }

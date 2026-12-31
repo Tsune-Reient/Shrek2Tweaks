@@ -121,6 +121,10 @@ static void checkShell() {
     assert(e.line==L"addcoins ");
     e.key(WordLeft); assert(!e.caret);
     e.key(KillEnd); assert(e.line.empty());
+    // Killed text can be put back elsewhere.
+    e.set(L"open one two"); e.key(KillWord); assert(e.line==L"open one ");
+    e.key(Home); e.key(KillNext); assert(e.line==L" one ");
+    e.key(End); e.key(Yank); assert(e.line==L" one open");
     // A unique match completes with a space for its argument, whose usage is shown.
     e.set(L"addco"); assert(e.suggestion()==L"ins");
     e.key(Tab); assert(e.line==L"AddCoins " && e.items.empty() && e.hint()==L"<int amount>");
@@ -160,6 +164,16 @@ int main(int argc,char** argv) {
     menu::Image data(menu::stockSize);
     if (!in.read(reinterpret_cast<char*>(data.data()), data.size()) ||
         in.peek()!=EOF || !menu::build(data)) return 1;
+    {
+        // Both settings differ only in the two jump targets, so the switch can flip them live.
+        in.seekg(0);
+        menu::Image stock(menu::stockSize);
+        in.read(reinterpret_cast<char*>(stock.data()),stock.size());
+        assert(menu::build(stock,false) && stock.size()==data.size());
+        int changed=0;
+        for(size_t i=0;i<data.size();++i) changed+=data[i]!=stock[i];
+        assert(changed==3); // df 00/1d 01 and 23 01/7b 01
+    }
     // Both InitComponent scripts assign PosterBtn.WinLeft. Verify the
     // property reference and float token as well as the marker itself.
     for (size_t pos : {0x94112, 0x931b3}) {

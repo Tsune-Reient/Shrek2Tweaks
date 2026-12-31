@@ -1139,6 +1139,7 @@ struct HudOption {
 
 #include "gamepad.hpp"
 #include "tutorial.hpp"
+#include "puss.hpp"
 // Run before anything reads the file. Defaults equal what a missing key means.
 void listOptions() {
     std::vector<ini::Option> options{
@@ -1155,7 +1156,7 @@ void listOptions() {
         {"Language","Font","Automatic","Automatic, Original or Russian"},
         {"Game","SkipIntroMovies","0","1 skips the opening movies"},
         {"Game","SkipBookIntro","0","1 skips the camera flight to the menu book"},
-        {"Game","SkipPussPauses","1","1 removes the pauses between moves in the Puss in Boots fight, 0 keeps them"},
+        {"Game","SkipPussPauses","1","1 makes Puss in Boots fight without pauses and at double speed, 0 keeps the original fight"},
         {"Gamepad","Sensitivity","100","Camera speed of the right stick in percent, 25 to 250 in steps of 25"}
     };
     auto narrow=[](const wchar_t* s) { return std::string(s,s+wcslen(s)); }; // ASCII tables
@@ -1227,6 +1228,7 @@ struct Choice : HudOption {
             if(WritePrivateProfileStringW(L"Game",tutorial::keysIntro[i],item?L"1":L"0",settings))
                 tutorial::skip[i]=item;
             else log("Unable to save skip setting");
+            if(setting==SkipPuss) puss::apply();
         }
         else if(setting==Typeface) {
             if(WritePrivateProfileStringW(L"Language",L"Font",language::fonts[item],settings))
@@ -2180,7 +2182,7 @@ void start() {
         log("Unsupported files. Restore original KnowWonder game files.");
         return;
     }
-    log(tutorial::skip[2] ? "Puss boss: pauses skipped" : "Puss boss: original pacing");
+    log(!puss::install(eng) ? "Puss boss: animation hook failed" : tutorial::skip[2] ? "Puss boss: fast" : "Puss boss: original pacing");
     advancedConfig::load();
     if(tutorial::skip[0] && !branch(eng+0x11bbf4,tutorial::startupMap,6)) log("Intro movie hook failed");
     if(!bindings::install(eng,reinterpret_cast<Byte*>(core))) log("Input hook failed");
