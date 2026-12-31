@@ -129,36 +129,92 @@ std::vector<String> wrap(const Pen& pen,String text,float width) {
     }
     return parts;
 }
-struct Row {
-    String text;
-    DWORD color;
+struct Columns {
+    float textX;
+    std::vector<float> cellWidths;
 };
-std::vector<Row> visibleRowsFromBottom(const Pen& pen,const Prompt& prompt) {
-    const size_t mostRows=std::max(1.f,prompt.y*.6f/prompt.rowHeight);
-    const float width=pen.canvas->clipX-prompt.textX*2;
-    std::vector<Row> rows;
-    if(console_output::scroll)
-        rows.push_back({L"Page Down: "+std::to_wstring(console_output::scroll)+L" more",green});
-    for(int i=int(console_output::lines.size())-1-console_output::scroll;i>=0;--i) {
+Columns measureColumns(const Pen& pen,const Prompt& prompt,int newest,int oldest) {
+    float sourceWidth=0;
+    std::vector<float> cellWidths;
+    for(int i=newest;i>=oldest;--i) {
         auto& line=console_output::lines[i];
-        bool isCommand=line.compare(0,2,L"> ")==0;
-        auto parts=wrap(pen,line,width);
-        for(auto part=parts.rbegin();part!=parts.rend();++part) {
-            if(rows.size()>=mostRows) return rows;
-            rows.push_back({*part,isCommand ? cyan : white});
-        }
+        if(!line.source.empty()) sourceWidth=std::max(sourceWidth,pen.widthOf(line.source)+prompt.rowHeight);
+        if(line.cells.size()<2) continue;
+        cellWidths.resize(std::max(cellWidths.size(),line.cells.size()));
+        for(size_t cell=0;cell<line.cells.size();++cell)
+            cellWidths[cell]=std::max(cellWidths[cell],pen.widthOf(line.cells[cell]));
     }
+    return {prompt.textX+sourceWidth,cellWidths};
+}
+void drawTableRow(const Pen& pen,const Prompt& prompt,const Columns& columns,
+                  const std::vector<String>& cells,float y,DWORD color) {
+    float x=columns.textX;
+    for(size_t cell=0;cell<cells.size();++cell) {
+        const float width=columns.cellWidths[cell];
+        const bool isNumber=std::iswdigit(cells[cell][0]);
+        const float indent=isNumber ? width-pen.widthOf(cells[cell]) : 0;
+        pen.drawText(x+indent,y,color,cells[cell]);
+        x+=width+prompt.rowHeight;
+    }
+}
+DWORD colorOf(console_format::Kind kind) {
+    switch(kind) {
+    case console_format::Command: return cyan;
+    case console_format::Problem: return red;
+    default: return white;
+    }
+}
+struct Row {
+    const console_format::Line* line;
+    std::vector<String> cells;
+    bool isFirst;
+};
+std::vector<Row> rowsFromBottom(const Pen& pen,const Prompt& prompt,const Columns& columns,
+                                int newest,int oldest,size_t mostRows) {
+    std::vector<Row> rows;
+    for(int i=newest;i>=oldest;--i) {
+        auto& line=console_output::lines[i];
+        if(line.cells.size()>1) {
+            rows.push_back({&line,line.cells,true});
+            continue;
+        }
+        const float x=line.kind==console_format::Command ? prompt.x : columns.textX;
+        const float width=std::max(prompt.rowHeight,pen.canvas->clipX-x-prompt.rowHeight);
+        auto parts=wrap(pen,line.cells[0],width);
+        for(size_t part=parts.size();part-->0;) rows.push_back({&line,{parts[part]},part==0});
+    }
+    if(rows.size()>mostRows) rows.resize(mostRows);
     return rows;
+}
+void drawRow(const Pen& pen,const Prompt& prompt,const Columns& columns,const Row& row,float y) {
+    const DWORD color=colorOf(row.line->kind);
+    if(row.line->kind==console_format::Command) {
+        pen.drawText(prompt.x,y,color,row.cells[0]);
+        return;
+    }
+    if(row.isFirst) pen.drawText(prompt.textX,y,gray,row.line->source);
+    if(row.cells.size()>1) drawTableRow(pen,prompt,columns,row.cells,y,color);
+    else pen.drawText(columns.textX,y,color,row.cells[0]);
 }
 void drawOutput(const Pen& pen,const Prompt& prompt) {
     const float rowHeight=prompt.rowHeight;
     if(rowHeight<=0) return;
-    auto rows=visibleRowsFromBottom(pen,prompt);
-    float bottom=prompt.y-rowHeight*.5f;
-    pen.drawPanel(bottom-rowHeight*(rows.size()+.25f),rowHeight*(rows.size()+.5f));
+    const int scroll=console_output::scroll;
+    const int mostRows=std::max(1.f,prompt.y*.6f/rowHeight);
+    const int newest=int(console_output::lines.size())-1-scroll;
+    const int oldest=std::max(0,newest-mostRows+1);
+    const auto columns=measureColumns(pen,prompt,newest,oldest);
+    const auto rows=rowsFromBottom(pen,prompt,columns,newest,oldest,mostRows);
+    const size_t rowCount=rows.size()+(scroll>0);
+    float y=prompt.y-rowHeight*.5f;
+    pen.drawPanel(y-rowHeight*(rowCount+.25f),rowHeight*(rowCount+.5f));
+    if(scroll) {
+        y-=rowHeight;
+        pen.drawText(prompt.textX,y,green,L"Page Down: "+std::to_wstring(scroll)+L" more");
+    }
     for(auto& row:rows) {
-        bottom-=rowHeight;
-        pen.drawText(prompt.x,bottom,row.color,row.text);
+        y-=rowHeight;
+        drawRow(pen,prompt,columns,row,y);
     }
 }
 

@@ -20,6 +20,7 @@
 #include "hud.hpp"
 #include "menu.hpp"
 #include "shell.hpp"
+#include "console_format.hpp"
 #include "commands.hpp"
 #include "ini.hpp"
 

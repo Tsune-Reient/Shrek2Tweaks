@@ -3,6 +3,7 @@
 #include <cassert>
 #include "menu.hpp"
 #include "shell.hpp"
+#include "console_format.hpp"
 #include "commands.hpp"
 #include "ini.hpp"
 #include <fstream>
@@ -101,6 +102,18 @@ static void checkCommands() {
     assert(found[2].name==L"fps" && found[2].parent==1);
 }
 
+static void checkConsoleFormat() {
+    using namespace console_format;
+    auto scene=result(L"[Intro.CutScene]:SceneStarted");
+    assert(scene.source==L"Intro.CutScene" && scene.cells==std::vector<String>{L"SceneStarted"} && scene.kind==Result);
+    assert(result(L"[Intro.CutScene]:# # # #").cells.empty());
+    assert(result(L"   ").cells.empty() && result(L"").cells.empty());
+    assert((result(L"     TexScaler      1       0K").cells==std::vector<String>{L"TexScaler",L"1",L"0K"}));
+    assert(result(L"Unrecognized command").kind==Problem);
+    assert(result(L"[not a source] text").source.empty());
+    assert(command(L"god ").cells[0]==L"> god");
+}
+
 static void checkShell() {
     using namespace shell;
     Editor e;
@@ -155,6 +168,7 @@ static void checkShell() {
 
 int main(int argc,char** argv) {
     checkHud();
+    checkConsoleFormat();
     checkShell();
     checkCommands();
     checkIni();

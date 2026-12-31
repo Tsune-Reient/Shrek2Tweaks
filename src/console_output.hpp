@@ -3,19 +3,22 @@
 namespace console_output {
 using shell::String;
 constexpr size_t longestOutput=2000;
-std::deque<String> lines;
+std::deque<console_format::Line> lines;
 bool shown;
 bool capturing;
 int scroll;
 int written;
 
-bool repeatsLastLine(const String& line) {
-    return line==lines.back() || L"> "+line==lines.back();
+bool repeatsLastLine(const console_format::Line& line) {
+    auto& last=lines.back();
+    if(last.kind==console_format::Command) return last.cells[0]==L"> "+line.cells[0];
+    return console_format::same(line,last);
 }
-void addLine(String line) {
-    for(auto& character:line) if(character<L' ') character=L' ';
-    line.erase(line.find_last_not_of(L' ')+1);
-    if(line.empty() || repeatsLastLine(line)) return;
+void addLine(String text) {
+    std::replace(text.begin(),text.end(),L'\t',L' ');
+    text.erase(std::remove_if(text.begin(),text.end(),[](wchar_t character) { return character<L' '; }),text.end());
+    auto line=console_format::result(text);
+    if(line.cells.empty() || repeatsLastLine(line)) return;
     lines.push_back(line);
     if(lines.size()>longestOutput) lines.pop_front();
     ++written;
@@ -83,7 +86,7 @@ void begin(const String& command) {
     replaceMessageFunction(L"Engine.Console.Message");
     replaceMessageFunction(L"Engine.Interaction.Message");
     hookLog();
-    lines.push_back(L"> "+command);
+    lines.push_back(console_format::command(command));
     written=0;
     scroll=0;
     capturing=true;
