@@ -1020,7 +1020,7 @@ void __fastcall tickWorld(Byte* level,LevelTick* table,float elapsed) {
     cameraInput::beginFrame(actors[0]!=lastInfo);
     if(actors[0]!=lastInfo) {
         geyser::resetLevel();
-        airAttack::chainingHero=nullptr;
+        airAttack::resetLevel();
         airAttack::install();
         lastInfo=actors[0];
         camera::pending=true;
@@ -1043,7 +1043,7 @@ void __fastcall tickWorld(Byte* level,LevelTick* table,float elapsed) {
     dialogue::elapsed=elapsed;
     airAttack::resetIfNotPlayer();
     table[0x74/4](level,2,elapsed);
-    airAttack::resetIfNotPlayer();
+    airAttack::finishTick();
     if(findObject) tutorial::repairSkippedAction();
     camera::afterTick(display::viewportPtr);
 }
@@ -1105,6 +1105,7 @@ bool engine(Byte* b) {
         if(!camera::install(natives)) log("Camera hook failed");
         if(!geyser::install(natives)) log("Geyser damage grace hook failed");
         if(!cameraInput::install(natives)) log("Camera fractional input hook failed");
+        if(!airAttack::installDamageHooks(natives,core)) log("Air attack damage hooks unavailable");
         originalRand=natives[0xa7];
         DWORD hook=DWORD(blinkRand);
         if(!writeBytes(natives+0xa7,&hook,4)) log("Blink hook failed");

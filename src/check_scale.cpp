@@ -70,7 +70,7 @@ static void checkAirAttackChain() {
     isAttacking=1;
     assert(!airAttack::landOn(&hero,&boss) && !airAttack::chainingHero);
     assert(!airAttack::landOn(&hero,&elf) && airAttack::chainingHero==&hero);
-    assert(!airAttack::landOn(&hero,&elf));
+    assert(airAttack::landOn(&hero,&elf));
     isAttacking=0;
     assert(airAttack::landOn(&hero,&elf) && airAttack::landOn(&hero,&rat));
     assert(!airAttack::landOn(&hero,&ground) && !airAttack::landOn(&hero,&elf));
@@ -88,6 +88,43 @@ static void checkAirAttackChain() {
     display::viewportPtr=oldViewport;
     findObject=oldFind;
     materialName=oldName;
+}
+
+static const wchar_t* __thiscall attackName(void* n) {
+    return *static_cast<Byte*>(n)==1?L"stateStartAirAttack":
+        *static_cast<Byte*>(n)==2?L"stateContinueAirAttack":L"StateIdle";
+}
+static unsigned stateCalls;
+static void __thiscall fakeState(void*,ScriptFrame* sf,int* result) {
+    ++stateCalls;sf->code+=6;if(result)*result=0;
+}
+static void checkChainDamageSite() {
+    auto oldName=sequenceName;
+    sequenceName=attackName;
+    ue::Object hero{},victim{},controller{},other{};
+    ue::Function fn{};
+    Byte script[1162]{};
+    fn.base.script={script,1162,1162};
+    for(int offset:{828,848}){script[offset]=0x21;script[offset+1]=offset==828?1:2;script[offset+5]=0x16;}
+    ScriptFrame sf{};
+    sf.node=reinterpret_cast<Byte*>(&fn);
+    sf.object=reinterpret_cast<Byte*>(&controller);
+    airAttack::impactHero=&hero;airAttack::impactVictim=&victim;airAttack::impactController=&controller;
+    airAttack::damageEnemy=&fn; airAttack::originalIsInState=fakeState;
+    auto run=[&](void* self,int offset,int expected) {
+        sf.code=script+offset;int result=99;unsigned before=stateCalls;
+        airAttack::stateQuery(self,nullptr,&sf,&result);
+        assert(result==expected && stateCalls==before+1 && sf.code==script+offset+6);
+    };
+    run(&hero,828,1);run(&hero,848,1);run(&hero,827,0);
+    run(&other,828,0);
+    sf.object=reinterpret_cast<Byte*>(&other);run(&hero,828,0);
+    sf.object=reinterpret_cast<Byte*>(&controller);
+    fn.base.script.count=1161;run(&hero,828,0);fn.base.script.count=1162;
+    script[829]=3;run(&hero,828,0);script[829]=1;
+    airAttack::impactHero=nullptr;run(&hero,828,0);
+    airAttack::resetLevel();airAttack::damageEnemy=nullptr;airAttack::originalIsInState=nullptr;
+    sequenceName=oldName;
 }
 
 static void checkCameraInput() {
@@ -220,6 +257,7 @@ static void checkMenu() {
     assert(GetTempFileNameW(path,L"s2r",0,settings));
     checkCameraInput();
     checkAirAttackChain();
+    checkChainDamageSite();
     checkPad();
     objectClass=ownerClass; materialName=pageName; getStyle=buttonStyle;
     drawStyle=box; drawCaption=caption;

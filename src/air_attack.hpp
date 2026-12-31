@@ -1,9 +1,17 @@
 #pragma once
 
-// See docs/air-attack.md.
+// See docs/air-attack.md. Chained contacts keep the stock hero state and
+// animation. Only the victim's damage decision changes.
 namespace airAttack {
 bool chains=true;
 const ue::Object* chainingHero;
+ue::Object* pendingLandingRestore;
+ue::Object *impactHero,*impactVictim,*impactController;
+ue::Function *damageEnemy,*pawnBaseChange;
+Rand originalIsInState,originalVirtual,originalCast;
+ScriptFrame* damageFrame;
+const Byte* damageOperand;
+int minimumDamage;
 
 struct LandingAnimations {
     int standing;
@@ -30,6 +38,12 @@ bool isPlayerHero(const ue::Object* pawn) {
 }
 void resetIfNotPlayer() {
     if(chainingHero && !isPlayerHero(chainingHero)) chainingHero=nullptr;
+    if(pendingLandingRestore && !isPlayerHero(pendingLandingRestore)) pendingLandingRestore=nullptr;
+}
+void resetLevel() {
+    chainingHero=nullptr;
+    pendingLandingRestore=nullptr;
+    impactHero=impactVictim=impactController=nullptr;
 }
 bool isCreature(const ue::Object* actor) {
     return ue::isA(actor,L"SHGame.ShEnemyCreature");
@@ -38,11 +52,11 @@ bool isEnemy(const ue::Object* actor) {
     if(ue::isA(actor,L"SHGame.EnemyBoss")) return false;
     return ue::isA(actor,L"SHGame.ShEnemy") || isCreature(actor);
 }
-
-// Creatures lose health when stomped. Other enemies fall to any air attack.
-void weaken(ue::Object* creature) {
-    auto health=ue::property<float>(creature,L"Engine.Pawn.Health");
-    if(health) *health=std::min(*health,1.f);
+bool eligible(ue::Object* actor) {
+    auto health=ue::property<float>(actor,L"Engine.Pawn.Health");
+    auto flag=ue::find<ue::Property>(L"SHGame.ShPawn.bCouldBeAttacked");
+    return health && std::isfinite(*health) && *health>0 && *health<=10000.f &&
+        flag && (ue::At<DWORD>(actor,flag->offset)&ue::At<DWORD>(flag,112));
 }
 void restoreLandingAnimations(ue::Object* pawn) {
     constexpr auto path=L"KWGame.KWPawn.LandAnims";
@@ -50,44 +64,138 @@ void restoreLandingAnimations(ue::Object* pawn) {
     auto original=ue::property<LandingAnimations>(pawn->objectClass->defaults,path);
     if(current && original) *current=*original;
 }
+// The original air-attack notifies use the attack landing sequences. Wait
+// until the entire stock rebound/landing has finished, not each enemy bounce.
+void finishTick() {
+    resetIfNotPlayer();
+    if(chainingHero && ue::At<Byte>(const_cast<ue::Object*>(chainingHero),65)!=2)
+        chainingHero=nullptr;
+    if(pendingLandingRestore && ue::At<Byte>(pendingLandingRestore,65)!=2 &&
+        !isAttacking(pendingLandingRestore)) {
+        restoreLandingAnimations(pendingLandingRestore);
+        pendingLandingRestore=nullptr;
+    }
+}
 
 bool landOn(ue::Object* hero,ue::Object* target) {
     if(!isEnemy(target)) {
         chainingHero=nullptr;
         return false;
     }
-    if(chainingHero==hero) return isInState(hero,L"StateIdle");
+    if(chainingHero==hero) return true;
     if(isAttacking(hero)) chainingHero=hero;
     return false;
 }
 
+// Only the two IsInState(name) queries in ShEnemyController.DamageEnemy's
+// Crushed branch. Original evaluator runs once; no actual state change.
+bool damageStateSite(void* self,ScriptFrame* sf) {
+    if(!impactHero || !impactController || self!=impactHero || !sf ||
+       sf->object!=reinterpret_cast<Byte*>(impactController) ||
+       sf->node!=reinterpret_cast<Byte*>(damageEnemy) || !damageEnemy)
+        return false;
+    const auto& script=damageEnemy->base.script;
+    if(script.count!=1162 || !script.data) return false;
+    if(sf->code!=script.data+828 && sf->code!=script.data+848) return false;
+    if(sf->code[0]!=0x21 || sf->code[5]!=0x16) return false;
+    auto name=sequenceName(sf->code+1);
+    return name && !wcscmp(name,sf->code==script.data+828?
+        L"stateStartAirAttack":L"stateContinueAirAttack");
+}
+void __fastcall __attribute__((force_align_arg_pointer))
+stateQuery(void* self,void*,ScriptFrame* sf,int* result) {
+    bool chained=damageStateSite(self,sf);
+    originalIsInState(self,sf,result);
+    if(chained && result) *result=1;
+}
+
+// Creatures use HP rather than the regular enemy controller state. Raise
+// only the first real TakeDamage argument inside the stock Pawn.BaseChange.
+void __fastcall __attribute__((force_align_arg_pointer))
+cast(void* self,void*,ScriptFrame* sf,int* result) {
+    bool impact=damageFrame==sf && sf->code==damageOperand;
+    originalCast(self,sf,result);
+    if(impact && result && minimumDamage>0) {
+        *result=std::max(*result,minimumDamage);
+        damageFrame=nullptr;
+        damageOperand=nullptr;
+    }
+}
+void __fastcall __attribute__((force_align_arg_pointer))
+virtualCall(void* self,void*,ScriptFrame* sf,int* result) {
+    const Byte prefix[]={0x39,0x44,0xac,0xab,0x39,0x3f,0x39,0x44,0xaf,0x39,0x3f,0x26,0xac,0x36};
+    bool hit=impactVictim && self==impactVictim && impactHero &&
+        sf->object==reinterpret_cast<Byte*>(impactHero) && pawnBaseChange &&
+        sf->node==reinterpret_cast<Byte*>(pawnBaseChange) && sf->code &&
+        isCreature(impactVictim);
+    if(hit) {
+        auto name=sequenceName(sf->code);
+        hit=name && !wcscmp(name,L"TakeDamage") &&
+            !std::memcmp(sf->code+4,prefix,sizeof prefix);
+    }
+    auto hp=hit?ue::property<float>(impactVictim,L"Engine.Pawn.Health"):nullptr;
+    if(!hp || !std::isfinite(*hp) || *hp<=0 || *hp>10000.f) {
+        originalVirtual(self,sf,result);
+        return;
+    }
+    auto oldFrame=damageFrame; auto oldOperand=damageOperand; int oldDamage=minimumDamage;
+    damageFrame=sf; damageOperand=sf->code+5;
+    minimumDamage=static_cast<int>(std::ceil(*hp));
+    originalVirtual(self,sf,result);
+    damageFrame=oldFrame; damageOperand=oldOperand; minimumDamage=oldDamage;
+}
+
 using Event=void (__thiscall *)(ue::Object*,ScriptFrame*,void*);
 Event baseChange;
-
 void __fastcall __attribute__((force_align_arg_pointer))
 onBaseChange(ue::Object* pawn,void*,ScriptFrame* frame,void* result) {
     auto target=reinterpret_cast<ue::Actor*>(pawn)->base;
     resetIfNotPlayer();
-    bool isLanding=chains && target && isPlayerHero(pawn);
-    bool isChained=isLanding && landOn(pawn,target);
-    if(isChained) {
-        ue::enterState(pawn,L"SHGame.ShHeroPawn.stateContinueAirAttack");
-        isChained=isAttacking(pawn);
-        if(!isChained) chainingHero=nullptr;
-        else if(isCreature(target)) weaken(target);
+    bool player=isPlayerHero(pawn);
+    bool landing=chains && originalIsInState && target && player;
+    bool chained=landing && (!isEnemy(target) || eligible(target)) && landOn(pawn,target);
+    // Keep the scope on precisely this hero, victim and enemy controller.
+    auto oldHero=impactHero,oldVictim=impactVictim,oldController=impactController;
+    if(chained) {
+        impactHero=pawn;
+        impactVictim=target;
+        auto controller=ue::property<ue::Object*>(target,L"Engine.Pawn.Controller");
+        impactController=controller?*controller:nullptr;
+    } else {
+        impactHero=impactVictim=impactController=nullptr;
     }
     bool wasAttacking=isAttacking(pawn);
     baseChange(pawn,frame,result);
-    if(isChained && isAttacking(pawn)) ue::enterState(pawn,L"SHGame.ShHeroPawn.StateIdle");
-    if(wasAttacking && !isAttacking(pawn)) restoreLandingAnimations(pawn);
+    impactHero=oldHero;impactVictim=oldVictim;impactController=oldController;
+    if(wasAttacking && !isAttacking(pawn)) {
+        if(player) pendingLandingRestore=pawn;
+        else restoreLandingAnimations(pawn);
+    }
 }
 
+bool installDamageHooks(Rand* natives,HMODULE core) {
+    if(!verify(L"Engine.u","7614103b46331256e28af936d00d7d8fc1355a82323d9c49bdff05f9994244c4")) return false;
+    auto state=natives[0x119],virt=natives[0x1b],castNative=natives[0x39];
+    auto expected=reinterpret_cast<Rand>(GetProcAddress(core,"?execIsInState@UObject@@QAEXAAUFFrame@@QAX@Z"));
+    auto body=reinterpret_cast<Rand>(reinterpret_cast<Byte*>(core)+0x327a0);
+    if(!state || (state!=expected && state!=body) || !virt || !castNative) return false;
+    originalIsInState=state; originalVirtual=virt; originalCast=castNative;
+    DWORD a=DWORD(stateQuery),b=DWORD(virtualCall),c=DWORD(cast);
+    if(writeBytes(natives+0x119,&a,4) && writeBytes(natives+0x1b,&b,4) &&
+        writeBytes(natives+0x39,&c,4)) return true;
+    DWORD oldA=DWORD(state),oldB=DWORD(virt),oldC=DWORD(castNative);
+    writeBytes(natives+0x119,&oldA,4);writeBytes(natives+0x1b,&oldB,4);writeBytes(natives+0x39,&oldC,4);
+    originalIsInState=nullptr;
+    return false;
+}
 void install() {
+    damageEnemy=ue::find<ue::Function>(L"SHGame.ShEnemyController.DamageEnemy");
+    pawnBaseChange=ue::find<ue::Function>(L"Engine.Pawn.BaseChange");
     auto event=ue::find<ue::Function>(L"KWGame.KWPawn.BaseChange");
     auto replacement=reinterpret_cast<void*>(onBaseChange);
     if(!event || event->code==replacement) return;
     baseChange=reinterpret_cast<Event>(event->code);
     event->code=replacement;
-    log(chains ? "Air attack: chains" : "Air attack: original");
+    log(chains && originalIsInState ? "Air attack: stock visuals, chained enemy damage" : "Air attack: original");
 }
 }

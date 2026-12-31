@@ -1,54 +1,41 @@
-# Playable heroes' chained air attacks (rewritten 2026-12-31)
+# Playable heroes' chained air attacks (visual-preserving rewrite)
 
-Code: `src/air_attack.hpp`. Option: `[Game] ChainJumpAttack` (default 1, read at startup).
+Code: `src/air_attack.hpp`. Option: `[Game] ChainJumpAttack=1` (default; read at startup).
 
-## Behaviour
+## Intended behaviour
 
-- A jump attack that lands on an enemy starts a chain. Until the currently possessed hero lands on anything else, every regular enemy they bounce on is defeated. Bosses, friends and the ground end the chain.
-- The first hit keeps its stock damage, and so does a plain jump onto an enemy. Bounce height, gravity and controls are stock.
-- After any bounce out of an air attack, every hero gets the normal landing animations back. This is a fix for a stock bug and does not depend on the option.
+The initial jump attack is stock. Subsequent contacts with living regular enemies during the same rebound chain cause the original enemy defeat reaction, while the hero continues the **original** repeated impact pose, blue shockwave, sound and bounce. Bosses, friends and the ground end the chain. Corpses retain stock collision behavior. The chain is restricted to the viewport's currently possessed ShHeroPawn (Shrek, human Shrek, Donkey, Puss, etc.); NPC heroes are excluded. Level change and possession loss clear the chain. Normal jumps after landing use the original landing sequences, regardless of the option. No gravity, physics, velocity, animation rate, camera, or emitter changes.
 
-## How the game handles a stomp
+## Why the preceding version changed the look
 
-Landing on ground or on a pawn runs `setPhysics` → `SetBase` → `KWPawn.BaseChange`. On a pawn, `Engine.Pawn.BaseChange` then calls `TakeDamage(..., 'Crushed')` on it and `JumpOffPawn` on the hero.
+Landing on a pawn triggers the native SetBase and KWPawn.BaseChange, then Engine.Pawn.BaseChange calls TakeDamage with the original Crushed damage type and JumpOffPawn. The earlier damage-only HP boost worked for creatures but ShEnemyController.DamageEnemy returns the health on ordinary crushed hits unless the hero is in stateStartAirAttack or stateContinueAirAttack. The later rewrite forced the hero into stateContinueAirAttack for every contact, then explicitly returned to StateIdle and immediately restored LandAnims. That corrected the enemy decision but altered the stock hero's repeated impact animation/notify sequence.
 
-- `ShEnemy` (knights, bandits, elves, peasants): `ShEnemyController.DamageEnemy` looks at the hero's state, not at health. In `stateStartAirAttack` or `stateContinueAirAttack` the enemy goes to its own `stateAirAttack` and is destroyed, usually with health left. In any other state the damage is **given back**.
-- `ShEnemyCreature` (rats and similar): real health, usually one point per stomp.
-- Both air attack states leave for `StateIdle` in `JumpOffPawn`. That is why only the first stomp counts, and why `LandAnims` kept the attack animation: only the skipped animation notifies reset it.
+ShHeroPawn.stateStartAirAttack.BeginState assigns the attack landing animations; both JumpOffPawn overrides call stock super then go idle (SHGame.u exports 12870 and 12890, disk 0x2712DE and 0x27151B). The native repeated PlayLanded uses those names during a rebound. For Shrek the original jumpattacktoidle renders the arms-out pose and its animation notify PlaySoundBellyFlop2 spawns the stock Body_Slam blue shockwave. Clearing LandAnims early changes later contacts to ordinary JumpLandToStand. The original unrelated fault is leaving attack landing names through a subsequent ordinary jump **after** the whole rebound finishes. Restore class defaults after the actual grounded world tick, not on each airborne enemy contact.
 
-So a chained stomp puts the currently possessed hero into `stateContinueAirAttack` just before the stock code runs. That state's `BeginState` only sets `LandAnims`. Creatures are also reduced to one health, but only after successfully entering the stock attack state.
+## Implementation
 
-## The hook
+- Keep KWPawn.BaseChange UFunction::Func (+0x94) hook. Scope a follow-up contact to the actual base, living attackable regular enemy, currently possessed hero, and that victim's actual controller. No forced GotoState and no added PlayAnim, PlaySound or emitter call. Clear chain on ground, boss, friend, loss of possession, or level change.
+- Regular enemies: Core UObject::execIsInState (0x101327A0, GNatives[0x119]) evaluates the original name and returns a DWORD. In SHGame.ShEnemyController.DamageEnemy (export 3307, disk 0x5E76C, expanded script 1162 bytes), the Crushed branch checks the hero at NameConst operands +828 (stateStartAirAttack) and +848 (stateContinueAirAttack). Native traces confirmed both return false when the hero is genuinely idle after the first bounce. Call the original evaluator once and override only its result at those exact offsets, name and opcode, only while the matching hero and victim controller are in the scoped contact. The enemy performs its own stock stateAirAttack/death handling; the hero never changes state for the damage fix.
+- Creatures: the stock HP-based damage call in Engine.Pawn.BaseChange (export 2697, disk 0x374DE) receives a minimum of the current health rounded up. Scope the exact TakeDamage first operand by native virtual call and FloatToInt argument evaluation; preserve the original damage type, physics and original victim event. First hit and unchained contacts are unchanged.
+- Defer restoration of both LandAnims to class defaults until after a grounded tick. The entire native impact pose, final landing and their animation notifies run unchanged. Restore pending ownership on loss/level switch without dereferencing an old player. Non-player landing cleanup remains as in the earlier fix.
+- Verified retail package and native Core address guards; no SHGame.u or Engine.u edits, no state-code resizing, no forced animations or extra effect spawning, no save changes.
 
-`KWPawn.BaseChange` is replaced through `UFunction::Func` (`+0x94`). `UObject::ProcessEvent` calls that pointer, `UObject::CallFunction` does not, so this only works for events raised by the engine. No package or state code changes, so saves are unaffected.
+## Native validation
 
-The hook now accepts the viewport's currently possessed pawn if it derives from SHGame.ShHeroPawn (rather than only SHGame.PIB). The player identity check excludes NPC versions of the same hero classes. The chain is cleared on level change or loss of possession, and ground, friendly pawns and bosses retain the old exclusions. The native transition, bounce and landing animation cleanup otherwise remain unchanged. No gravity, animation rate or package bytecode changes.
+User reference (13.418 s): roughly 4.2–9.5 s, Shrek repeatedly makes the arms-out impact pose and blue shockwaves. Inspected sampled frames. The desired behavior is the stock visual repeated on *every* bounce, with actual enemy death on the follow-up impacts.
 
-## Checked
+Matched real-game isolated Swamp fixture on actual Shrek0, original Jump/double Jump/Fire input and native collision. Tutorial-gated jump attack enabled in diagnostic only; four stock PeasantMelee actors with their actual precombat/combat controllers spawned and repositioned under the hero in the scratch game. Lateral fixture guard only while bouncing; no vertical, animation or FX writes. Both modes use the same production candidate and fixture; 60 FPS:
 
-RootBrz's original real-game Puss tests under headless Wine, stock maps, with enemies placed under Puss:
+| Contact | time | animation/rate/tween (on and off) | stock Body_Slam spawn time (both) | off | on |
+|---|---:|---|---:|---|---|
+| 1 | 1.416667 | jumpattacktoidle / 1.2 / .01 | 1.516667 | enemy stateAirAttack | same |
+| 2 | 1.933333 | jumpattacktoidle / 1.2 / .01 | 2.033333 | HP stays 4, survives | HP 4→3, stateAirAttack, removed |
+| 3 | 2.433333 | jumpattacktoidle / 1.2 / .01 | 2.533333 | HP stays 4, survives | HP 4→3, stateAirAttack, removed |
 
-| Map | Option | First hit | Second | Third | Plain jump after landing |
-|---|---|---|---|---|---|
-| `4_FGM_PIB`, elves with 4 health | 1 | defeated | defeated | defeated | no damage |
-| `4_FGM_PIB` | 0 | defeated | no damage | no damage | no damage |
-| `8_Prison_PIB`, rats with 3 health | 1 | 3 → 2 | defeated | defeated | 3 → 2 |
-| `8_Prison_PIB` | 0 | 3 → 2 | 3 → 2 | 3 → 2 | 3 → 2 |
+All three JumpOffPawn native upward velocities were 244 in both modes. Initial attack state and subsequent StateIdle path identical. Final ground impact likewise plays the original attack pose and Body_Slam; on subsequent normal jump LandAnims were class defaults, and a fourth ordinary enemy collision did not chain. In the enabled run all three distinct contacted peasants were removed from the actor list; the disabled control retained the second and third. Native GNatives[0x116] Actor.Spawn at Engine 0x104D6A90 (registration 0x106417F0) recorded actual PlaySoundBellyFlop2 Body_Slam spawn for every hit. Captured three actual 640x360 native SHOT frames showing the **same arms-out pose with the fresh blue ring**, including both subsequent impacts. These are local-only diagnostic screenshots.
 
-Not checked: play by hand, bosses in the game, native Windows. `make test-scale` covers when a chain starts and ends, including bosses.
+At 720 FPS the three native contacts at 1.405556, 1.929167, 2.416667 s each played jumpattacktoidle rate 1.2, tween .01 and the native rebound was 244. Body_Slam spawns 1.502778, 2.026389, 2.513889 s; three distinct peasants were all removed and the fourth remained alive. Final normal landing default restored. The guarded launcher stopped the scratch compositor after the full completion marker; no incomplete test counted.
 
+The actual Puss prison fixture produced matched 60 FPS stock/candidate first and second impact animations jump_attacktoidle, rate 1.2/tween .01. With the option off, each healthy rat loses one HP per bounce; with it on, Rat0 and Rat14 each go 3→0 on the first subsequent contact. Same first hit, original jump_attacktoidle on every impact and the following ordinary jump uses JumpLandToStand. Repeated at 720 FPS, chain completion and subsequent ordinary 3→2 damage verified. Native Donkey factory contact A/B: first elf stateAirAttack unchanged, next two remain active normally but enter stateAirAttack with chain on; hero was StateIdle after each contact and bounce velocity 222, original attack landing names preserved. The fourth ordinary contact remained unchanged. Earlier all-hero tests confirmed human Shrek and class ownership; this rewrite preserves native state for every hero, with no special Puss restriction.
 
-### All-playable-heroes extension
-
-The full native suite passed (menu/HUD/package, layout, scaling, close timing and native Engine regression). Unit checks cover the hero subclasses, NPC identity exclusion, boss exclusion, ordinary jumps, ground reset and possession change.
-
-Additional isolated real-game checks invoked the actual Engine APawn::SetBase (0x103E5950) and its BaseChange event with the currently possessed pawn and distinct existing enemies. These are controlled contact tests, not complete natural jump trajectories or full manual playthroughs.
-
-| Actual pawn / map | Option | First contact | Second and third | Ground / subsequent ordinary contact | Native upward velocity |
-|---|---:|---|---|---|---:|
-| Donkey0 / 5_FGM_Donkey | 1 | ElfHazMat1 enters stateAirAttack | ElfHazMat3 and ElfProjectile1 enter stateAirAttack | chain reset; fourth stays NoticeHero | 222 |
-| Donkey0 / 5_FGM_Donkey | 0 | same first stateAirAttack | stay StateRouting / stateHangAround | same normal behavior | 222 |
-| PIB0 / 4_FGM_PIB | 1 | elf enters stateAirAttack | next two elves enter stateAirAttack | reset; fourth stays stateHangAround | 219 |
-| ShrekHuman0 / 9_Prison_Shrek | 1 | KnightMelee controller exits stateHangAround | same native controller transition on subsequent two knights | reset; fourth stays stateHangAround | 238 |
-
-After each tested contact the player returned to StateIdle with both class-default landing animations restored. Ogre Shrek0 class was positively identified as an eligible player and successfully entered the stock stateStartAirAttack on 1_Shreks_Swamp and 2_Carriage_Hijack; no existing eligible enemies were available in those starting scenes, so a live ogre chained kill remains unverified. Knight controller transitions were observed, not eventual destruction; no claim of full damage validation for those actors. Native Windows and real manual gameplay are still open. No gameplay physics or animation-rate writes are added.
+Full native menu/HUD/package, layout, scaling, close timing and Engine regression passed. Unit checked exact script offsets, original evaluator once, wrong hero/controller/site/name/size and disabled context, boss/NPC/possession exclusions. Native Windows and a full uninstrumented/manual playthrough remain open. No visual parity claim for other enemy-specific effects beyond the tested paths.
