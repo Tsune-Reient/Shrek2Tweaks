@@ -4,6 +4,10 @@ A 32-bit native plugin for the KnowWonder PC release of Shrek 2 (2004). Use the 
 
 **[d3d8to9](https://github.com/crosire/d3d8to9/releases) is required, including on Windows.** It is a separate download that translates the game's Direct3D 8 calls to Direct3D 9. Without it the game still starts, but the z-fighting fix and Render Scale do not work. That setup is unsupported.
 
+## Latest development update (31 December 2026)
+
+The latest 4.0 revision includes native high-FPS collision and timing fixes, fractional camera and rotation precision, and two original save-menu corrections: slot 6 now uses the same hover/pressed visuals as slots 1–5, and numbered delete confirmations follow the selected text language. The original game files and saves are not modified. See the [current verified checkpoint](SESSION-HANDOFF-2026-12-31.md) and [technical findings](FINDINGS.md) for evidence and remaining test limitations.
+
 ## Install
 
 1. Close the game. If you previously used the file patch, copy each of the four original backups over its corresponding game file first. For example, copy `Engine.dll.s2-original` over `Engine.dll`. Do the same for `GUI.dll`, `D3DDrv.dll` and `SHGame.u`. Keep your backups.
@@ -18,7 +22,9 @@ The plugin accepts different `game.exe` builds but still checks `Core.dll`, `Eng
 
 ## High frame rates
 
-The game updates the world, camera and input every frame. There is no 60 Hz simulation cap or frame duplication. The ASI corrects very short animation updates, keeps the book open between page turns even when returning from Pause, times blinking and dialogue bars by elapsed seconds and normalizes the visual offset when stepping onto stairs. This does not change stair collision geometry. Blinking and dialogue bars require the stock `KWGame.u`, and stairs require the stock `KWGame.dll`.
+The game updates the world, camera and input every frame without interpolation. At high frame rates the plugin keeps the 60 FPS landing threshold, scales the braking cutoff on conveyors and reduces high-FPS backwards velocity caused by shallow barrel-raft bevel contacts while retaining genuine steep sides and the original 60 FPS behavior. Smoothed turns can reach their target even when the last step is smaller than one rotation unit; continuously spinning collectibles and thrown potion bottles retain fractional rotation at high frame rates, and Mongo’s crumb-drop chance follows elapsed time rather than frame count. Spawned geysers retain their original activation grace period rather than becoming damaging earlier at high frame rates. The camera retains fractional mouse and stick rotation, so small inputs no longer disappear at high frame rates. The plugin also corrects very short animation updates, keeps the book open between page turns, times blinking and dialogue bars by elapsed seconds and normalizes stair smoothing. Blinking and dialogue bars require the stock `KWGame.u`, and stairs require the stock `KWGame.dll`.
+
+Widescreen views retain a margin beyond the left and right edges for visibility checks. In the Donkey factory escape, the widest red alarms cast light over a smaller area to reduce rendering work. Their flashing and triggers are unchanged.
 
 The first Prison Steed ladder also gets [Master_64’s endpoint correction](https://master-64.itch.io/shrek-2-pc-prison-steed-ladder-fix) in memory. No replacement map is needed. The fix skips already corrected endpoints. As with the original patch, do not use it for official speedruns.
 
@@ -156,7 +162,7 @@ The change takes effect immediately and saves to `System/Shrek2Widescreen.ini`. 
 
 - The Direct3D menu checks 43 candidate sizes against the device and color depth. Software mode retains the original list. The legacy MaxResWidth clamp is skipped.
 - The perspective camera keeps the original vertical framing and expands the horizontal view. The book and menu controls remain centered. The cursor moves across the full display.
-- The console bar spans the full screen. The prompt starts at the left edge and uses the full width for typing. Your console key stays unchanged.
+- Remap **Console** under **Options → Game**. It starts on your existing console key or Tab if available. Reset restores Tab. The prompt starts at the left edge and uses the full screen width.
 - Focused sliders check bounds before consuming another control's mouse release. Dragging remains available. Back and Escape use the same return action, with the duplicate front-end sound removed.
 - Wanted posters stay centered both during gameplay and when opened from the pause menu. The hover frame and click area cover the full display, including both side margins. Potion menu shading also reaches the edges. The FGM Drive Thru uses the potion menu’s translucent shading on both sides. The shop artwork, inventory and buttons stay centered.
 - Direct3D movies scale to screen height with their original aspect ratio. A 4:3 video on a widescreen display has black side bars. Any letterboxing in the video itself remains visible. With d3d8to9, the GPU enlarges decoded frames from movie resolution. The log reports D3D9 StretchRect on success. A CPU fallback remains for unsupported surfaces.

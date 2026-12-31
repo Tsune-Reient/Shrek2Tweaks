@@ -127,10 +127,8 @@ void repairSkippedAction() {
     static auto current=find(L"KWGame.KWCutControllerII.CurrentAction");
     static auto finished=find(L"KWGame.KWScriptedAction.bFinished");
     static auto tick=find(L"KWGame.KWScriptedAction.bRequiresTick");
-    static auto face=find(L"KWGame.KWACTION_Face");
-    static auto turn=find(L"KWGame.KWAction_TurnTo");
     static auto index=find(L"KWGame.KWCutController.ActionNum");
-    if(!controllers || !type || !force || !current || !finished || !tick || !face || !turn || !index) return;
+    if(!controllers || !type || !force || !current || !finished || !tick || !index) return;
     struct Objects { Byte** data; int size,capacity; };
     auto& tracks=*reinterpret_cast<Objects*>(scene+offset(controllers));
     // BossPib: Face Shrek. Donkey: TurnTo DeadlyGas_DonkeyLoc4, not GasSpray.
@@ -146,7 +144,7 @@ void repairSkippedAction() {
         if(line<7 || line>11) return;
         static auto pawn=find(L"Engine.Controller.Pawn");
         static auto origin=find(L"ShGame.ShHeroPawn.FallOrginLocation");
-        static auto shrek=find(L"ShGame.ShrekHuman");
+        auto shrek=find(L"ShGame.ShrekHuman");
         if(!pawn || !origin || !shrek) return;
         auto hero=*reinterpret_cast<Byte**>(track+offset(pawn));
         if(hero && *reinterpret_cast<Byte**>(hero+36)==shrek)
@@ -155,7 +153,9 @@ void repairSkippedAction() {
     }
     if(line!=(ambush?3:10)) return;
     auto action=*reinterpret_cast<Byte**>(track+offset(current));
-    if(!action || *reinterpret_cast<Byte**>(action+36)!=(ambush?face:turn)) return;
+    // Travel can unload and recreate these script classes at new addresses.
+    auto expected=find(ambush?L"KWGame.KWACTION_Face":L"KWGame.KWAction_TurnTo");
+    if(!action || !expected || *reinterpret_cast<Byte**>(action+36)!=expected) return;
     // TurnTo.OnTick would overwrite bFinished before Scripting reads it.
     *reinterpret_cast<DWORD*>(action+offset(tick))&=~*reinterpret_cast<DWORD*>(tick+112);
     *reinterpret_cast<DWORD*>(action+offset(finished))|=*reinterpret_cast<DWORD*>(finished+112);
@@ -164,6 +164,8 @@ void repairSkippedAction() {
 Text lookup(Text section,Text id,Text package,Text lang,int optional) {
     if(!_wcsicmp(package,L"HpMenu") && !_wcsicmp(id,L"menuitems_S2W"))
         return L"POTION MENU";
+    if(!_wcsicmp(package,L"HpMenu") && !_wcsicmp(id,L"menuitems_S2C"))
+        return L"CONSOLE";
     if(!_wcsicmp(package,L"Cutscenes\\GameMenu")) {
         // KW blends channels separately from the skeletal tween. Do not
         // crossfade back through the title while handing off the final page.

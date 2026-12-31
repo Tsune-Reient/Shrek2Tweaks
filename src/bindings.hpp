@@ -44,6 +44,40 @@ void __fastcall initialize(Byte* input,void*,void* viewport) {
              [&](int key,Text value){ assign(keys(input)+key,value); });
 }
 
+// The viewport's Console is the GUI controller. The actual typing console
+// belongs to InteractionMaster, and gets key events before UInput.
+void consoleKey(Byte* viewport) {
+    if(!viewport) return;
+    auto master=*reinterpret_cast<Byte**>(viewport+88);
+    auto input=*reinterpret_cast<Byte**>(viewport+0x70);
+    if(!master || !input) return;
+    auto console=*reinterpret_cast<Byte**>(master+52);
+    if(!console) return;
+    int code=console[56] ? console[56] : VK_TAB;
+    for(int i=1;i<255;i++)
+        if(!_wcsicmp(command(input,i),L"Type")) return;
+    if(code<255 && !*command(input,code)) assign(keys(input)+code,L"Type");
+}
+
+using KeyEvent=int (__thiscall *)(Byte*,int,int,float);
+KeyEvent keyEvent;
+int __fastcall routeKey(Byte* master,void*,int key,int action,float delta) {
+    auto console=*reinterpret_cast<Byte**>(master+52);
+    auto vp=display::viewportPtr;
+    if(action!=1 || !console || !vp || key<=0 || key>=255)
+        return keyEvent(master,key,action,delta);
+    auto input=*reinterpret_cast<Byte**>(vp+0x70);
+    if(!input) return keyEvent(master,key,action,delta);
+    Byte saved=console[56];
+    // The draw hook can retain the last visible page after the stack closes.
+    auto gui=*reinterpret_cast<Byte**>(vp+56);
+    bool menu=gui && *reinterpret_cast<int*>(gui+0x54)>0;
+    console[56]=!menu && !_wcsicmp(command(input,key),L"Type") ? key : 0;
+    int handled=keyEvent(master,key,action,delta);
+    console[56]=saved;
+    return handled;
+}
+
 // Tab_OptionsGame.RestoreOriginalMapping queries the template for each key.
 Text __cdecl resetEntry(Text section,Text key,Text file) {
     if(!_wcsicmp(file,L"DefUser.ini") && !_wcsicmp(section,L"Engine.Input")) {
@@ -51,6 +85,7 @@ Text __cdecl resetEntry(Text section,Text key,Text file) {
         if(!_wcsicmp(key,L"Ctrl")) return potion;
         if(!_wcsicmp(key,L"Enter")) return L"Use";
         if(!_wcsicmp(key,L"E")) return L"Fire";
+        if(!_wcsicmp(key,L"Tab")) return L"Type";
     }
     return getEntry(section,key,file);
 }
@@ -80,7 +115,8 @@ bool install(Byte* engine,Byte* core) {
     assign=Assign(core+0x3fbc);
     getEntry=GetEntry(core+0x2f54);
     DWORD initHook=DWORD(initialize),processHook=DWORD(handle);
-    return branch(core+0x3fbde,resetEntry,5) &&
+    keyEvent=KeyEvent(engine+0xcf59);
+    return branch(engine+0x104803,routeKey,5) && branch(core+0x3fbde,resetEntry,5) &&
            writeBytes(table+0x78/4,&processHook,4) && writeBytes(table+0x70/4,&initHook,4);
 }
 }

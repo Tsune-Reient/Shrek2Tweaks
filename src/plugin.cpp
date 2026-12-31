@@ -25,6 +25,8 @@ extern "C" {
     unsigned char cursorMask=1;
     void cursorTest(), tabDraw();
     void stripX();
+    void fallingLanding(), pushedLanding(), brakeThreshold(), smoothStep();
+    void *turnTruncate;
     extern unsigned char inkBegin[],inkEnd[];
     void finishGui(), optionKey(), sliderCaption(), beginGui(), listVisible();
     int hudOptionActive, hudListVisible;
@@ -172,6 +174,9 @@ bool branch(Byte* site,Target target,unsigned size,bool jump=false) {
 
 using DrawTile = void (__thiscall *)(void*,float,float,float,float,float,float,float,float,float,void*,DWORD);
 using GetName = const wchar_t* (__thiscall *)(void*);
+using ObjectProperty = void* (__thiscall *)(void*);
+ObjectProperty getOuter;
+GetName sequenceName;
 using StaticClass = void* (__cdecl *)();
 using FindObject = void* (__cdecl *)(void*,void*,const wchar_t*,int);
 using LoadObject = void* (__cdecl *)(void*,void*,const wchar_t*,const wchar_t*,DWORD,void*);
@@ -393,6 +398,9 @@ printText(Byte* canvas,void*,int style,int* width,int* height,void* font,
           float sx,float sy,int center,const wchar_t* text) {
     sx*=textScale(canvas); sy*=textScale(canvas);
     text=tutorial::live(language::translated(text));
+    // Identify the script font before Line substitutes the localized face.
+    bool prompt=text && text[0]==L'(' && text[1]==L'>' && font && materialName &&
+                !wcscmp(materialName(font),L"ConsoleFont");
     Line line(canvas,font,text,false);
     font=line.face;
     auto p=reinterpret_cast<float*>(canvas+0x38);
@@ -449,8 +457,7 @@ printText(Byte* canvas,void*,int style,int* width,int* height,void* font,
         *width=std::lround(std::min(tw*sx,safe)); *height=std::lround(th*sy);
         return;
     }
-    if(!text || text[0]!=L'(' || text[1]!=L'>' || !font || !materialName ||
-       wcscmp(materialName(font),L"ConsoleFont")) return draw();
+    if(!prompt) return draw();
     auto viewport=*reinterpret_cast<Byte**>(canvas+0x9c);
     if(!viewport) return draw();
     auto& origin=*reinterpret_cast<float*>(canvas+0x38);
@@ -692,6 +699,72 @@ double blinkChance(float dt) {
     return -std::expm1(60*std::log(199.0/200)*dt);
 }
 
+// Core execRand uses appRand()%300: 110 of the 32768 native rolls yield zero.
+// Match the exact sixty-Hz probability, without changing ordinary 60-Hz RNG.
+double mongoChance(float dt) { return -std::expm1(60*std::log1p(-110.0/32768)*dt); }
+bool mongoDropSite(ScriptFrame* frame) {
+    auto node=frame->node;
+    if(!node || !frame->locals || !getOuter || !sequenceName || !materialName ||
+       *reinterpret_cast<int*>(node+80)!=32 || frame->code!=*reinterpret_cast<Byte**>(node+76)+16 ||
+       memcmp(frame->code,"\x1d\x2c\x01\x00\x00\x16\x25\x16\x1b",9) ||
+       memcmp(frame->code+13,"\x16\x04\x0b",3) || wcscmp(materialName(node),L"Tick")) return false;
+    auto owner=getOuter(node);
+    return owner && !wcscmp(materialName(owner),L"Mongo") && !wcscmp(sequenceName(frame->code+9),L"DropACrump");
+}
+
+// SpawnedGenericGeyser.TriggerGeyser.Tick waits six updates before
+// PlayerInGeyser can call DamagePlayer. Preserve the native 0..6 property
+// and subsequent TouchDelay timer; count elapsed 60-Hz steps only here.
+namespace geyser {
+Rand originalIncrement,originalLet;
+struct Grace { unsigned index=0,name=0; int expected=0; double carry=0; };
+std::map<void*,Grace> active;
+void resetLevel(){active.clear();}
+bool site(ScriptFrame* frame,bool reset) {
+    auto node=frame->node;
+    if(!node || !getOuter || !materialName || *reinterpret_cast<int*>(node+80)!=(reset?293:118) ||
+       frame->code!=*reinterpret_cast<Byte**>(node+76)+(reset?231:110) ||
+       frame->code[-1]!=(reset?0x0f:0xa5) || *frame->code!=1 ||
+       (reset?frame->code[5]!=0x25:memcmp(frame->code+5,"\x16\x04\x0b",3)!=0) ||
+       wcscmp(materialName(node),reset?L"TriggerFX":L"Tick")) return false;
+    auto state=getOuter(node),cls=state?getOuter(state):nullptr;
+    auto prop=*reinterpret_cast<Byte**>(frame->code+1);
+    return state && cls && prop && !wcscmp(materialName(state),L"TriggerGeyser") &&
+        !wcscmp(materialName(cls),L"SpawnedGenericGeyser") && getOuter(prop)==cls &&
+        !wcscmp(materialName(prop),L"numTicks") && *reinterpret_cast<int*>(prop+76)==1012;
+}
+void __fastcall __attribute__((force_align_arg_pointer)) increment(void* self,void*,ScriptFrame* frame,int* result) {
+    if(!site(frame,false) || !frame->locals || !self){originalIncrement(self,frame,result);return;}
+    auto actor=static_cast<Byte*>(self);auto& ticks=*reinterpret_cast<int*>(actor+1012);int before=ticks;
+    float dt=frame->locals[0];unsigned index=*reinterpret_cast<unsigned*>(actor+4),name=*reinterpret_cast<unsigned*>(actor+32);
+    auto it=active.find(self);
+    if(it!=active.end() && (it->second.index!=index || it->second.name!=name || it->second.expected!=before)){active.erase(it);it=active.end();}
+    if(before<0 || before>=6 || !(dt>0 && dt<1.f/65)) {
+        originalIncrement(self,frame,result);
+        if(it!=active.end()){
+            if(ticks>=6 || ticks!=before+1)active.erase(it);else it->second.expected=ticks;
+        }
+        return;
+    }
+    auto& g=active[self];g.index=index;g.name=name;g.carry+=60.0*dt;
+    int advance=int(g.carry+1e-5);g.carry=std::max(0.0,g.carry-advance);
+    originalIncrement(self,frame,result); // preserve native VM stack and postfix result
+    if(ticks!=before+1){active.erase(self);return;}
+    ticks=before+advance;g.expected=ticks;
+    if(ticks>=6) active.erase(self);
+    static bool seen;if(!seen){log("SpawnedGenericGeyser.Tick: elapsed-time damage grace active");seen=true;}
+}
+void __fastcall __attribute__((force_align_arg_pointer)) clear(void* self,void*,ScriptFrame* frame,int* result) {
+    bool reset=site(frame,true);originalLet(self,frame,result);
+    if(reset)active.erase(self);
+}
+bool install(Rand* natives) {
+    originalIncrement=natives[0xa5];originalLet=natives[0x0f];
+    DWORD inc=DWORD(increment),let=DWORD(clear);
+    return originalIncrement && originalLet && writeBytes(natives+0xa5,&inc,4) && writeBytes(natives+0x0f,&let,4);
+}
+}
+
 void __fastcall __attribute__((force_align_arg_pointer))
 blinkRand(void* self,void*,ScriptFrame* frame,int* result) {
     // KWPawn.Tick: Rand(200)==0 && fBlinkingTime<=0. In memory the
@@ -709,14 +782,19 @@ blinkRand(void* self,void*,ScriptFrame* frame,int* result) {
         double threshold=blinkChance(frame->locals[0])*32768;
         int roll=randomInt();
         *result=roll==int(threshold) ? randomInt()>=(threshold-roll)*32768 : roll>threshold;
+    } else if(mongoDropSite(frame) && frame->locals[0]>0 && frame->locals[0]<1.f/65) {
+        static bool seen;
+        if(!seen) { log("Mongo.Tick: elapsed-time crumb drop active"); seen=true; }
+        frame->code+=6; // IntConst 300, EndFunctionParms; only equality-to-zero use
+        double threshold=mongoChance(frame->locals[0])*32768;
+        int roll=randomInt();
+        *result=roll==int(threshold) ? randomInt()>=(threshold-roll)*32768 : roll>threshold;
     } else originalRand(self,frame,result);
 }
 
 #include "dialogue.hpp"
 
 struct Position { float x,y,z; };
-using ObjectProperty = void* (__thiscall *)(void*);
-ObjectProperty getOuter;
 StaticClass soundClass;
 using Hear = void (__thiscall *)(void*,void*,int,void*,Position,Position,DWORD,DWORD);
 Hear originalHear;
@@ -741,7 +819,6 @@ hear(void* self,void*,void* actor,int id,void* sound,Position location,Position 
 
 using Play = int (__thiscall *)(void*,int,int,float,float,int);
 Play originalPlay;
-GetName sequenceName;
 
 int __fastcall __attribute__((force_align_arg_pointer))
 play(void* mesh,void*,int channel,int sequence,float rate,float tween,int loop) {
@@ -778,15 +855,146 @@ stairs(Byte* self,void*,Byte* pawn,Position before,float dt) {
 }
 
 #include "camera.hpp"
+#include "world.hpp"
+
+namespace cameraInput {
+Rand originalCast;
+using Multiply=void (__thiscall *)(void*,ScriptFrame*,float*);
+Multiply multiply;
+struct Fraction {
+    unsigned index=0,name=0,frame=0;
+    int position=0;
+    double rest=0;
+};
+struct Camera { Fraction axis[2]; };
+struct Bottle { Fraction axis[3]; };
+std::map<void*,Camera> cameras;
+std::map<void*,Bottle> bottles;
+void beginFrame(bool newLevel) {
+    if(newLevel) { cameras.clear();bottles.clear(); }
+    else if(world::spinFrame%120==0) {
+        for(auto i=cameras.begin();i!=cameras.end();) {
+            if(world::spinFrame-i->second.axis[0].frame>1 && world::spinFrame-i->second.axis[1].frame>1) i=cameras.erase(i);
+            else ++i;
+        }
+        for(auto i=bottles.begin();i!=bottles.end();) {
+            if(world::spinFrame-i->second.axis[0].frame>1 && world::spinFrame-i->second.axis[1].frame>1 && world::spinFrame-i->second.axis[2].frame>1) i=bottles.erase(i);
+            else ++i;
+        }
+    }
+}
+int site(ScriptFrame* sf,int& position) {
+    auto node=sf->node;
+    if(!node || !sf->locals || !sf->object || !getOuter || !materialName || !sf->code) return -1;
+    auto length=*reinterpret_cast<int*>(node+80);
+    if(length!=672 && length!=694) return -1;
+    auto code=*reinterpret_cast<Byte**>(node+76);
+    if(!code) return -1;
+    const bool x=length==672;
+    const int normal=x?538:386,boss=x?572:594;
+    if(sf->code!=code+normal && sf->code!=code+boss) return -1;
+    position=int(sf->code-code);
+    if(wcscmp(materialName(node),x?L"ApplyMouseXToDestYaw":L"ApplyMouseYToDestPitch") ||
+       !getOuter(node) || wcscmp(materialName(getOuter(node)),L"BaseCam")) return -1;
+    const Byte* operand=sf->code;
+    if(operand[0]!=0x44 || operand[1]!=0xab || operand[2]!=1 || operand[7]!=0x36 ||
+       operand[12]!=1 || operand[17]!=0x16 || operand[18]!=0x16) return -1;
+    auto first=*reinterpret_cast<void* const*>(operand+3), second=*reinterpret_cast<void* const*>(operand+8), third=*reinterpret_cast<void* const*>(operand+13);
+    const auto property=[&](void* p,const wchar_t* name,const wchar_t* cls) {
+        return p && getOuter(p) && !wcscmp(materialName(p),name) && !wcscmp(materialName(getOuter(p)),cls);
+    };
+    return property(first,x?L"fMouseDeltaX":L"fMouseDeltaY",L"BaseCam") &&
+           property(second,L"fRotSpeed",L"CamSettings") &&
+           property(third,L"CurrentSet",L"BaseCam") ? (x?0:1) : -1;
+}
+int step(Fraction& f,float value,unsigned index,unsigned name,unsigned frame,int position) {
+    if(f.index!=index || f.name!=name || f.position!=position || frame-f.frame>1) f=Fraction{};
+    f.index=index;f.name=name;f.frame=frame;f.position=position;
+    // Zero input emits no movement; keep the fractional part for sparse mouse events.
+    if(value==0) return 0;
+    double exact=double(value)+f.rest;
+    int whole=static_cast<int>(exact);
+    f.rest=exact-whole;
+    return whole;
+}
+int bottleSite(ScriptFrame* sf,int& position,Byte*& pawn) {
+    auto node=sf->node;
+    if(!node || !sf->locals || !sf->object || !getOuter || !materialName || !sf->code ||
+       *reinterpret_cast<int*>(node+80)!=170) return -1;
+    auto code=*reinterpret_cast<Byte**>(node+76);
+    if(!code || (sf->code!=code+43 && sf->code!=code+83 && sf->code!=code+123)) return -1;
+    position=int(sf->code-code);
+    auto state=getOuter(node),owner=state?getOuter(state):nullptr;
+    if(!state || !owner || wcscmp(materialName(node),L"Tick") ||
+       wcscmp(materialName(state),L"stateBeingThrown") || wcscmp(materialName(owner),L"PotionBottleController")) return -1;
+    const Byte* op=sf->code;
+    if(op[0]!=0x44 || op[1]!=0xab || op[2]!=0x19 || op[3]!=0x2e ||
+       op[8]!=1 || op[13]!=5 || op[14]!=0 || op[15]!=4 || op[16]!=1 ||
+       op[21]!=0 || op[26]!=0x16 || op[27]!=0x16) return -1;
+    auto cls=*reinterpret_cast<void* const*>(op+4);
+    auto field=*reinterpret_cast<Byte* const*>(op+9);
+    auto speed=*reinterpret_cast<void* const*>(op+17),delta=*reinterpret_cast<void* const*>(op+22);
+    if(!cls || !field || !speed || !delta ||
+       wcscmp(materialName(cls),L"PotionBottles") ||
+       wcscmp(materialName(field),L"Pawn") || !getOuter(field) || wcscmp(materialName(getOuter(field)),L"Controller") ||
+       wcscmp(materialName(speed),L"RotSpeed") || getOuter(speed)!=cls ||
+       wcscmp(materialName(delta),L"DeltaTime") || getOuter(delta)!=node ||
+       *reinterpret_cast<int*>(static_cast<Byte*>(delta)+76)!=0) return -1;
+    pawn=*reinterpret_cast<Byte**>(static_cast<Byte*>(sf->object)+*reinterpret_cast<int*>(field+76));
+    return pawn?(position-43)/40:-1;
+}
+void __fastcall __attribute__((force_align_arg_pointer)) cast(void* self,void*,ScriptFrame* sf,int* result) {
+    int position=0,axis=site(sf,position);
+    Byte* pawn=nullptr;
+    const bool bottle=axis<0;
+    if(bottle) axis=bottleSite(sf,position,pawn);
+    if(axis<0) { originalCast(self,sf,result); return; }
+    float dt=sf->locals[0];
+    auto actor=static_cast<Byte*>(sf->object);
+    if(!(dt>0 && dt<1.f/65)) {
+        if(bottle) bottles.erase(actor);
+        else if(auto existing=cameras.find(actor);existing!=cameras.end()) existing->second.axis[axis]=Fraction{};
+        originalCast(self,sf,result);
+        return;
+    }
+    // Same native FloatToInt operand evaluation, preserving fractional rotation
+    // across fast frames instead of discarding it before the rotator addition.
+    auto start=sf->code;sf->code+=2;
+    float exact=0;multiply(sf->object,sf,&exact);
+    if(!std::isfinite(exact) || std::abs(exact)>1.e8f) {
+        if(bottle) bottles.erase(actor);else cameras.erase(actor);
+        sf->code=start;originalCast(self,sf,result);return;
+    }
+    auto& frac=bottle?bottles[actor].axis[axis]:cameras[actor].axis[axis];
+    auto identity=bottle?pawn:actor;
+    *result=step(frac,exact,*reinterpret_cast<unsigned*>(identity+4),
+        *reinterpret_cast<unsigned*>(identity+32),world::spinFrame,position);
+    static bool seen,bottleSeen;
+    if(bottle && !bottleSeen) { log("PotionBottleController: fractional thrown rotation active");bottleSeen=true; }
+    if(!bottle && !seen) { log("BaseCam: fractional mouse and stick rotation active");seen=true; }
+}
+bool install(Rand* natives) {
+    originalCast=natives[0x39];multiply=reinterpret_cast<Multiply>(natives[0xab]);
+    DWORD hook=DWORD(cast);
+    return originalCast && multiply && writeBytes(natives+0x39,&hook,4);
+}
+}
+
+#include "factory.hpp"
 namespace pad { void tick(float); }
 namespace tutorial { void repairSkippedAction(); }
+namespace bindings { void consoleKey(Byte*); }
 
 void __fastcall tickWorld(Byte* level,LevelTick* table,float elapsed) {
     static Byte* lastInfo;
     auto actors=*reinterpret_cast<Byte***>(level+48);
+    world::beginSpinFrame(actors[0]!=lastInfo);
+    cameraInput::beginFrame(actors[0]!=lastInfo);
     if(actors[0]!=lastInfo) {
+        geyser::resetLevel();
         lastInfo=actors[0];
         camera::pending=true;
+        bindings::consoleKey(display::viewportPtr);
         fixLadder(actors,*reinterpret_cast<int*>(level+52));
     }
     // OnGameMinimize pauses even the front end. OnGameMaximize skips
@@ -850,12 +1058,12 @@ bool engine(Byte* b) {
         if(!soundClass || !branch(b+0x1daff4,hear,5)) log("Voice playback hook failed");
     }
     // Replace push 2; call [edx+74h]. ECX is ULevel, EDX its vtable.
-    if(std::memcmp(b+0x122ff0,"\x6a\x02\xff\x52\x74",5) ||
+    if(!factory::install(b)) log("Factory lighting hook failed");
+    if(std::memcmp(b+0x122ff0,"\x6a\x02\xff\x52\x74",5) || !world::install(b) ||
        !branch(b+0x122ff0,tickWorld,5)) return false;
     // Only ULevel::Tick references this lower bound. Keep the engine's
     // original fallback for zero/negative time and its upper stall limit.
-    float minimum=1e-8f;
-    if(!writeBytes(b+0x3708a0,&minimum,sizeof minimum)) return false;
+    if(!writeBytes(b+0x3708a0,&world::minimumDelta,sizeof world::minimumDelta)) return false;
     log("World simulation: native frame delta");
     auto natives=reinterpret_cast<Rand*>(GetProcAddress(core,"?GNatives@@3PAP8UObject@@AEXAAUFFrame@@QAX@ZA"));
     randomInt=reinterpret_cast<RandomInt>(DWORD(GetProcAddress(core,"?appRand@@YAHXZ")));
@@ -863,6 +1071,8 @@ bool engine(Byte* b) {
        verify(L"KWGame.u","76a76aabdd6eb192ba5b3b6b9a0a34436774bc2e79211873f7763f7a6094f12e")) {
         if(!dialogue::install(natives)) log("Dialogue slide hook failed");
         if(!camera::install(natives)) log("Camera hook failed");
+        if(!geyser::install(natives)) log("Geyser damage grace hook failed");
+        if(!cameraInput::install(natives)) log("Camera fractional input hook failed");
         originalRand=natives[0xa7];
         DWORD hook=DWORD(blinkRand);
         if(!writeBytes(natives+0xa7,&hook,4)) log("Blink hook failed");
@@ -1542,7 +1752,7 @@ drawAdvanced(Byte* controller,Byte* canvas) {
         if(popup) popup->pending=-1;
         else for(auto c:choices) if(c->enabled() && c->hover()) focus=indexOf(c);
     }
-    auto label=[&](Choice& r,int item,float top,float line,int state,bool list=false) {
+    auto label=[&](Choice& r,int item,float top,float line,bool list=false) {
         wchar_t value[48]=L"Needs d3d8to9";
         const wchar_t* name=value;
         if(r.setting==Mode) name=display::names[item];
@@ -1580,8 +1790,8 @@ drawAdvanced(Byte* controller,Byte* canvas) {
             if(language::text.russian()) if(auto dot=wcschr(value,L'.')) *dot=L',';
         } else name=language::caption(name);
         float body=r.w-r.arrowWidth();
-        if(list) drawCaption(style,canvas,state,r.x+r.inset,top,r.w-r.scrollWidth()-2*r.inset,line,1,name);
-        else drawCaption(style,canvas,state,r.x+body*.035f,top,body*.965f,line,0,name);
+        if(list) drawCaption(style,canvas,0,r.x+r.inset,top,r.w-r.scrollWidth()-2*r.inset,line,1,name);
+        else drawCaption(style,canvas,0,r.x+body*.035f,top,body*.965f,line,0,name);
     };
     constexpr Text titles[]={L"DISPLAY MODE",L"REFRESH RATE",L"HUD POSITION",L"RENDER SCALE",L"SHARPNESS",
                              L"TEXT LANGUAGE",L"VOICE LANGUAGE",L"FONT",L"SKIP INTRO MOVIES",L"SKIP BOOK INTRO",L"GAMEPAD SENSITIVITY"};
@@ -1614,7 +1824,7 @@ drawAdvanced(Byte* controller,Byte* canvas) {
             drawTile(comboCanvas,r.x+body,r.y,r.x+r.w,r.y+r.h,0,0,64,64,0,comboArrow,
                      normal==disabled ? 0xff808080 : 0xffffffff);
         else drawCaption(style,canvas,0,r.x+body,r.y,arrow,r.h,1,L"v");
-        label(r,r.selected(),r.y,r.h,0);
+        label(r,r.selected(),r.y,r.h);
         disabledText=false;
     }
     if(hint) {
@@ -1664,7 +1874,7 @@ drawAdvanced(Byte* controller,Byte* canvas) {
             reinterpret_cast<Stretch>(table[0x9c/4])(canvas,pulse,r.x+r.inset,row,textWidth-2*r.inset,r.line);
             color=saved;
         }
-        label(r,item,row,r.line,pad::active && item==highlight?1:0,true);
+        label(r,item,row,r.line,true);
     }
     if(!bar) return;
     const float bx=r.x+textWidth;

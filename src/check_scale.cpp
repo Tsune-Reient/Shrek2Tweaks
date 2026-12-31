@@ -19,6 +19,38 @@ static void __thiscall caption(void*,void*,int state,float,float y,float,float,i
     if(y>990 && wcsstr(s,L"HUD")) hudHint=true;
     if(!wcsncmp(s,L"x",1) || !wcscmp(s,L"ADVANCED")) wcscpy(label,s);
 }
+
+static void checkCameraInput() {
+    using namespace cameraInput;
+    for(int hz:{144,240,720,960,1000,4000}) for(float rate:{160.f,-160.f,500.f,-500.f,21600.f}) {
+        Fraction f{};long long sum=0;
+        for(int i=1;i<=hz;++i) sum+=step(f,rate/hz,1,2,i,538);
+        assert(std::abs(double(sum)-rate)<=1.00001);
+    }
+    Fraction f{},g{};
+    assert(step(f,.4f,1,2,1,538)==0);
+    assert(step(f,.4f,1,2,2,538)==0);
+    assert(step(f,.4f,1,2,3,538)==1);
+    assert(step(g,.4f,1,2,3,386)==0);
+    assert(step(f,0,1,2,4,538)==0 && f.rest>0);
+    assert(step(f,.8f,1,2,5,538)==1);
+    f=Fraction{};
+    assert(step(f,.8f,1,2,5,538)==0);
+    assert(step(f,.4f,1,2,6,572)==0); // mode switch
+    assert(step(f,.8f,2,2,7,572)==0); // identity switch
+    assert(step(f,.4f,2,2,9,572)==0); // inactive frame
+    Fraction sparse{};int total=0;
+    for(int i=1;i<=720;++i) total+=step(sparse,i%4==0?160.f/720:0.f,3,4,i,538);
+    assert(total==40 || total==39);
+    for(int i=721;i<=800;++i) assert(step(sparse,0,3,4,i,538)==0);
+    for(int hz:{144,240,720,960,1000,4000}) {
+        Fraction bottle[3]{};long long sum[3]{};
+        for(int i=1;i<=hz;++i)for(int axis=0;axis<3;++axis)sum[axis]+=step(bottle[axis],65535.f/hz,5,6,i,43+40*axis);
+        for(auto total:sum)assert(std::abs(total-65535)<=1);
+    }
+    printf("Camera and bottle fractional rotation, sparse impulses and reset tests passed\n");
+}
+
 static void checkPad() {
     using namespace pad;
     assert(actions(XINPUT_GAMEPAD_A)==(1u<<Jump) && actions(lt)==(1u<<Jump));
@@ -116,6 +148,7 @@ static void checkMenu() {
     wchar_t path[MAX_PATH];
     GetTempPathW(MAX_PATH,path);
     assert(GetTempFileNameW(path,L"s2r",0,settings));
+    checkCameraInput();
     checkPad();
     objectClass=ownerClass; materialName=pageName; getStyle=buttonStyle;
     drawStyle=box; drawCaption=caption;
@@ -376,6 +409,11 @@ static void checkMenu() {
     assert(choices[focus]==&option && edges);
     draw(slider,canvas);
     assert(cursorMask==2 && hudNameState==1 && hudState==0);
+    option.toggle();
+    hudState=hudNameState=-1;
+    draw(slider,canvas);
+    assert(option.open && hudNameState==1 && hudState==0);
+    option.close();
     pad::mouseKeyboard();
     draw(slider,canvas);
     assert(cursorMask!=2);
@@ -616,6 +654,115 @@ static void checkBlink() {
     }
 }
 
+static Byte* mongoNode;static Byte mongoOwner;static wchar_t const* mongoOwnerName;
+static const wchar_t* __thiscall mongoName(void* o){return o==mongoNode?L"Tick":mongoOwnerName;}
+static void* __thiscall mongoOuter(void*){return &mongoOwner;}
+static const wchar_t* __thiscall mongoFunction(void*){return L"DropACrump";}
+static int mongoStock;
+static void __thiscall mongoStockRand(void*,ScriptFrame* frame,int* result){++mongoStock;frame->code+=6;*result=7;}
+static void checkMongoRand(){
+    alignas(4) Byte node[84]{},script[32]{};mongoNode=node;mongoOwnerName=L"Mongo";
+    *reinterpret_cast<Byte**>(node+76)=script;*reinterpret_cast<int*>(node+80)=32;
+    memcpy(script+16,"\x1d\x2c\x01\x00\x00\x16\x25\x16\x1b\x01\x00\x00\x00\x16\x04\x0b",16);
+    auto oldName=materialName,oldSequence=sequenceName;auto oldOuter=getOuter;auto oldRand=originalRand;auto oldRandom=randomInt;
+    materialName=mongoName;getOuter=mongoOuter;sequenceName=mongoFunction;originalRand=mongoStockRand;mongoStock=0;
+    for(int hz:{60,144,240,720,960,4000}){
+        float dt=1.f/hz;assert(std::abs(std::log1p(-mongoChance(dt))*hz-60*std::log1p(-110.0/32768))<1e-6);
+        for(int roll:{0,32767}){static int choice;choice=roll;randomInt=[](){return choice;};ScriptFrame frame{nullptr,node,nullptr,script+16,&dt};int result=-1;blinkRand(nullptr,nullptr,&frame,&result);assert(frame.code==script+22 && result==(hz==60?7:(roll?1:0)));}
+    }
+    float dt=1.f/720;ScriptFrame unrelated{nullptr,node,nullptr,script+16,&dt};int result=-1;mongoOwnerName=L"Other";blinkRand(nullptr,nullptr,&unrelated,&result);assert(result==7 && mongoStock==3);
+    materialName=oldName;sequenceName=oldSequence;getOuter=oldOuter;originalRand=oldRand;randomInt=oldRandom;
+}
+
+static Byte* geyTick,*geyReset,*geyProp;static Byte geyState,geyClass;
+static const wchar_t* __thiscall geyName(void* o){if(o==geyTick)return L"Tick";if(o==geyReset)return L"TriggerFX";if(o==geyProp)return L"numTicks";if(o==&geyState)return L"TriggerGeyser";return L"SpawnedGenericGeyser";}
+static void* __thiscall geyOuter(void* o){return o==geyTick||o==geyReset?&geyState:&geyClass;}
+static void __thiscall geyNativeInc(void* self,ScriptFrame* frame,int* result){*result=(*reinterpret_cast<int*>(static_cast<Byte*>(self)+1012))++;frame->code+=6;}
+static void __thiscall geyNativeLet(void* self,ScriptFrame* frame,int*){*reinterpret_cast<int*>(static_cast<Byte*>(self)+1012)=0;frame->code+=6;}
+static void checkGeyser(){
+    alignas(4) Byte tickNode[84]{},resetNode[84]{},prop[80]{},tickCode[118]{},resetCode[293]{},actor[1020]{},other[1020]{};
+    geyTick=tickNode;geyReset=resetNode;geyProp=prop;*reinterpret_cast<int*>(prop+76)=1012;
+    *reinterpret_cast<int*>(tickNode+80)=118;*reinterpret_cast<Byte**>(tickNode+76)=tickCode;tickCode[109]=0xa5;tickCode[110]=1;*reinterpret_cast<Byte**>(tickCode+111)=prop;memcpy(tickCode+115,"\x16\x04\x0b",3);
+    *reinterpret_cast<int*>(resetNode+80)=293;*reinterpret_cast<Byte**>(resetNode+76)=resetCode;resetCode[230]=0x0f;resetCode[231]=1;*reinterpret_cast<Byte**>(resetCode+232)=prop;resetCode[236]=0x25;
+    auto name=materialName;auto outer=getOuter;materialName=geyName;getOuter=geyOuter;geyser::originalIncrement=geyNativeInc;geyser::originalLet=geyNativeLet;
+    auto step=[&](Byte* a,float dt){ScriptFrame sf{nullptr,tickNode,a,tickCode+110,&dt};int before=*reinterpret_cast<int*>(a+1012),result=-1;geyser::increment(a,nullptr,&sf,&result);assert(result==before && sf.code==tickCode+116);return *reinterpret_cast<int*>(a+1012);};
+    auto clear=[&](Byte* a){ScriptFrame sf{nullptr,resetNode,a,resetCode+231,nullptr};int result;geyser::clear(a,nullptr,&sf,&result);assert(*reinterpret_cast<int*>(a+1012)==0);};
+    for(int hz:{60,144,240,720,960,4000}){geyser::resetLevel();clear(actor);clear(other);int frames=0;float dt=1.f/hz;while(*reinterpret_cast<int*>(actor+1012)<6 && frames<1000){++frames;step(actor,dt);step(other,dt);assert(*reinterpret_cast<int*>(actor+1012)==*reinterpret_cast<int*>(other+1012));}printf("Geyser hz=%d frames=%d expected=%d\n",hz,frames,int(std::ceil(hz/10.0)));fflush(stdout);assert(frames==int(std::ceil(hz/10.0)));}
+    // Reset while the native counter still reads zero: do not inherit an earlier cycle's fraction.
+    clear(actor);for(int i=0;i<5;++i)assert(step(actor,1.f/720)==0);clear(actor);for(int i=0;i<11;++i)assert(step(actor,1.f/720)==0);assert(step(actor,1.f/720)==1);
+    clear(actor);double elapsed=0;for(int f=0;f<120&&*reinterpret_cast<int*>(actor+1012)<6;++f){float dt=1.f/(f%2?60:720);elapsed+=dt;step(actor,dt);}assert(elapsed>=.1-1e-6 && elapsed<.117);
+    geyser::resetLevel();materialName=name;getOuter=outer;
+}
+
+static Position* __thiscall ray(Byte*,Position* p,float x,float y,float z,float) {
+    *p={x,y,z};
+    return p;
+}
+
+static void checkLanding(void (*hook)(),float dt,float hit,bool accepted) {
+    float time=hit*dt;
+    unsigned status;
+    asm volatile(
+        "push %%ebp; sub $72,%%esp; lea 72(%%esp),%%ebp;"
+        "mov %%ecx,-60(%%ebp); mov %%ecx,-72(%%ebp);"
+        "call *%%edx; fnstsw %%ax; leave"
+        : "=a"(status) : "t"(time), "c"(hit), "d"(hook) : "st","cc","memory");
+    assert(((status&0x4100)==0)==accepted);
+}
+
+static void checkBrake(float dt,float belt,float speed,bool stopped) {
+    alignas(4) Byte volume[1140]{},pawn[372]{};
+    *reinterpret_cast<Byte**>(pawn+332)=volume;
+    *reinterpret_cast<float*>(volume+1136)=belt;
+    unsigned status;
+    asm volatile(
+        "push %%ebp; push %%ecx; lea -20(%%esp),%%ebp;"
+        "call _brakeThreshold; fnstsw %%ax; add $4,%%esp; pop %%ebp"
+        : "=a"(status) : "t"(speed*speed), "c"(dt), "S"(pawn+360) : "st","cc","memory");
+    assert(bool(status&0x100)==stopped);
+}
+
+static void __thiscall pawnDispatch(Byte*,float dt,int iteration) {
+    assert(iteration==0 && dt==expectedDelta);
+    ++ticks;
+}
+
+static int* __thiscall stockSpin(const int* rate,int* out,float dt) {
+    for(int k=0;k<3;++k) out[k]=int(double(rate[k])*dt);
+    return out;
+}
+static void checkSpin() {
+    alignas(4) Byte actor[800]{},other[800]{};
+    auto rate=reinterpret_cast<int*>(actor+784),r2=reinterpret_cast<int*>(other+784);
+    actor[65]=other[65]=5;
+    *reinterpret_cast<unsigned*>(actor+744)=*reinterpret_cast<unsigned*>(other+744)=0x80000;
+    rate[0]=27;rate[1]=15000;rate[2]=-15000;r2[1]=-15000;
+    world::rotateScale=stockSpin;
+    for(int hz:{60,61,65,66,144,240,720,960,4000}) {
+        world::beginSpinFrame(true);int sums[3]{},sum2=0;
+        for(int i=0;i<hz;++i) {
+            world::beginSpinFrame(false);int x[3],y[3];
+            world::spinStep(rate,nullptr,x,1.f/hz);world::spinStep(r2,nullptr,y,1.f/hz);
+            for(int k=0;k<3;++k)sums[k]+=x[k];
+            sum2+=y[1];
+        }
+        for(int k=0;k<3;++k) if(hz<=65) assert(sums[k]==hz*int(double(rate[k])*(1.f/hz))); else assert(std::abs(sums[k]-rate[k])<=1);
+        assert(sum2==sums[2]);
+    }
+    // Mixed rates, independent actors, sign change, stock/desired turn path, level clear.
+    world::beginSpinFrame(true);int sum=0;double elapsed=0;
+    for(int i=0;i<1000;++i){float dt=1.f/(i%2?144:960);int x[3];world::beginSpinFrame(false);world::spinStep(rate,nullptr,x,dt);sum+=x[1];elapsed+=dt;}
+    assert(std::abs(sum-15000*elapsed)<=1);
+    world::beginSpinFrame(true);sum=0;elapsed=0;
+    for(int i=0;i<600;++i){float dt=1.f/(i%2?60:720);int x[3];world::beginSpinFrame(false);world::spinStep(rate,nullptr,x,dt);sum+=x[1];elapsed+=dt;if(i%2)assert(x[1]==250);}
+    assert(std::abs(sum-15000*elapsed)<=1);
+    world::beginSpinFrame(true);int x[3];world::spinStep(rate,nullptr,x,1.f/720);assert(x[1]==20);
+    rate[1]=-15000;world::spinStep(rate,nullptr,x,1.f/720);assert(x[1]==-20);
+    *reinterpret_cast<unsigned*>(actor+744)=0x180000;world::spinStep(rate,nullptr,x,1.f/720);assert(x[0]==0 && x[1]==-20);
+    assert(world::spins.find(rate)==world::spins.end());
+    world::beginSpinFrame(true);assert(world::spins.empty());
+}
+
 static void checkWorld() {
     LevelTick table[30]{};
     table[29]=countTick;
@@ -636,8 +783,59 @@ static void checkWorld() {
     *reinterpret_cast<float*>(pawn+1568)=16;
     *reinterpret_cast<float*>(pawn+1572)=32;
     originalStairs=sampleStair;
+    auto base=actors[1];
+    *reinterpret_cast<Byte**>(pawn+76)=base;
+    *reinterpret_cast<Byte**>(base+68)=actors[2];
+    *reinterpret_cast<float*>(pawn+1180)=.7f;
+    auto contact=[&](int hz,float z,float distance,bool corrected) {
+        Position normal{.61f,.41f,z};
+        float time=distance/26;
+        world::deckContact(pawn,base,normal,time,1.f/hz);
+        assert(normal.z==(corrected?1:z) && std::abs(normal.x-(corrected?0.f:.61f))<1e-6f);
+        assert(std::abs(time*26-(corrected?std::min(distance,2.4f):distance))<1e-6f);
+    };
+    contact(240,.68f,2,false);
+    page=L"platform_water_sm";
+    contact(60,.68f,2,false);
+    contact(144,.68f,3,true);
+    contact(240,.56f,1.5f,true);
+    contact(240,.79f,2,false);
+    contact(240,0,2,false);
+    contact(240,.68f,8,false);
+    // Real KWMover0 trace: the 0.495087 bevel evaded the 0.5 gate and
+    // a geometric floor correction was magnified into reverse velocity.
+    contact(60,.495087f,1.81f,false);
+    contact(61,.495087f,1.81f,false); // ordinary 60 Hz jitter
+    contact(65,.495087f,1.81f,false);
+    contact(66,.495087f,1.81f,true);
+    contact(144,.495087f,1.81f,true);
+    contact(240,.490544f,1.65f,true);
+    contact(720,.495087f,1.81f,true);
+    contact(960,.495318f,1.65f,true);
+    contact(720,.489f,1.81f,false); // genuine steep side remains native
+    contact(720,.495087f,5.01f,false);
+    *reinterpret_cast<Byte**>(pawn+76)=nullptr;
+    contact(240,.68f,2,false);
+    page=L"AutoLadder513";
     checkBlink();
-    for(int fps : {30,60,144,150,240,600,2400,4300,60}) {
+    checkMongoRand();
+    checkGeyser();
+    world::dispatch=pawnDispatch;
+    ticks=0;
+    for(float dt:{-1.f,0.f,1e-9f}) world::beginPhysics(pawn,nullptr,dt,0);
+    assert(!ticks);
+    for(int fps : {30,60,144,150,240,334,600,2400,3333,3334,4000,4300,60}) {
+        expectedDelta=1.f/fps;
+        ticks=0;
+        world::beginPhysics(pawn,nullptr,expectedDelta,0);
+        assert(ticks==1);
+        checkBrake(1.f/fps,0,7.8f,true);
+        checkBrake(1.f/fps,-75,7.8f,fps<=60);
+        checkBrake(1.f/fps,-75,1875.f/fps,false);
+        for(auto hook:{fallingLanding,pushedLanding}) {
+            checkLanding(hook,1.f/fps,.14f,fps==30);
+            checkLanding(hook,1.f/fps,.20f,true);
+        }
         ticks=0;
         float dt=1.0f/fps;
         expectedDelta=dt;
@@ -652,6 +850,19 @@ static void checkWorld() {
             assert(std::abs(sample.x+travel)<1e-5 && sample.z==0);
         }
     }
+    alignas(4) Byte scene[8]{},vp[148]{};
+    *reinterpret_cast<Byte**>(scene+4)=vp;
+    world::deproject=ray;
+    *reinterpret_cast<int*>(vp+144)=1080;
+    for(int w:{1440,1920,2560}) {
+        *reinterpret_cast<int*>(vp+140)=w;
+        for(float x:{-1.f,1.f}) {
+            Position p;
+            world::corner(scene,nullptr,&p,x,1,0,1);
+            assert(p.y==1 && p.z==0 && (w==1440 ? p.x==x : p.x*x>1));
+        }
+    }
+    assert(factory::alarm(7,10,1,0,-811) && !factory::alarm(7,30,1,0,-811));
     list[0]=actors[0];
     expectedDelta=0;
     tickWorld(world,table,0);
@@ -723,7 +934,30 @@ static void checkDepth(scale::Device* d) {
     }
 }
 
-int main() {
+static void checkTurns(const char* path) {
+    auto engine=LoadLibraryExA(path,nullptr,DONT_RESOLVE_DLL_REFERENCES);
+    auto b=reinterpret_cast<Byte*>(engine);
+    assert(engine && world::install(b));
+    using Turn=int (__thiscall *)(Byte*,int,int,int,float,int,float*);
+    auto turn=reinterpret_cast<Turn>(b+0x17f640);
+    alignas(4) Byte actor[764]{};
+    *reinterpret_cast<DWORD*>(actor+744)=0x100000; // rotate to desired
+    *reinterpret_cast<float*>(actor+760)=12;
+    for(int hz:{60,240,960}) for(int sign:{-1,1}) {
+        int angle=0,target=64*sign;
+        float velocity=0;
+        for(int i=0;i<2*hz && angle!=target;++i) {
+            int next=short(turn(actor,angle,target,16384,1.f/hz,65536,&velocity));
+            assert(sign*(next-angle)>=0 && sign*(target-next)>=0);
+            angle=next;
+        }
+        assert(angle==target);
+    }
+    FreeLibrary(engine);
+}
+
+int main(int argc,char** argv) {
+    if(argc==2) checkTurns(argv[1]);
     HWND window=CreateWindowA("STATIC","Scale test",WS_OVERLAPPEDWINDOW,0,0,640,480,
                               nullptr,nullptr,GetModuleHandleA(nullptr),nullptr);
     assert(window);
@@ -773,6 +1007,7 @@ int main() {
     checkDepth(d);
     scale::percent=100;
     checkDepth(d);
+    checkSpin();
     checkWorld();
     checkMenu();
     FontRow rows[3]{};
@@ -824,11 +1059,22 @@ int main() {
     assert(!wcscmp(language::translated(ru),ru));
     auto other=L"15:16   12/27/2026   Bonus";
     assert(!wcscmp(language::translated(other),other));
+    language::packs[1].strings[0].emplace(L"menuitems_87",L"УДАЛИТЬ СОХРАНЕННУЮ ИГРУ");
+    for(int slot=1;slot<=6;++slot) {
+        auto original=L"TO DELETE SAVED GAME "+std::to_wstring(slot)+L"?";
+        auto expected=L"УДАЛИТЬ СОХРАНЕННУЮ ИГРУ "+std::to_wstring(slot)+L"?";
+        assert(std::wstring(language::translated(original.c_str()))==expected);
+    }
+    assert(!wcscmp(language::translated(L"TO DELETE SAVED GAME  12?"),L"УДАЛИТЬ СОХРАНЕННУЮ ИГРУ  12?"));
+    for(auto invalid:{L"TO DELETE SAVED GAME?",L"TO DELETE SAVED GAME X?",L"TO DELETE SAVED GAME 5",L"TO DELETE SAVED GAME 5? extra"})
+        assert(!wcscmp(language::translated(invalid),invalid));
+    printf("Numbered delete-save prompt Russian and safe suffix tests passed\n");
     language::text.pack().menu.emplace(L"Right Mouse",L"Правая кнопка мыши");
     language::text.pack().menu.emplace(L"Space",L"Пробел");
     assert(!wcscmp(language::translated(L"Right Mouse or Space"),L"Правая кнопка мыши или Пробел"));
     language::text.selected=0;
     assert(!wcscmp(language::translated(L"Right Mouse or Space"),L"Right Mouse or Space"));
+    assert(!wcscmp(language::translated(L"TO DELETE SAVED GAME 5?"),L"TO DELETE SAVED GAME 5?"));
     assert(!wcscmp(language::translated(ru),en));
     float a=4,b=20,u=32,vEnd=64;
     clipGlyph(a,b,u,vEnd,6,18,true);

@@ -17,6 +17,79 @@ _stripX:
     fadd DWORD PTR [esp+0x7c]
     ret
 
+# ST(0) is hit.Time * substep, already stored for the velocity division.
+# Retain the stock test on slow frames. On shorter steps accept a contact
+# that would pass at 60 Hz. The caller reads the x87 status into AX.
+.globl _fallingLanding, _pushedLanding
+_fallingLanding:
+    fld DWORD PTR [ebp-0x3c]
+    jmp landing
+_pushedLanding:
+    fld DWORD PTR [ebp-0x48]
+landing:
+    fxch st(1)
+    fcomp DWORD PTR [seconds]
+    fnstsw ax
+    test ah, 0x41
+    jnz shortStep
+    fstp st(0)
+    ret
+shortStep:
+    fcomp DWORD PTR [fraction]
+    ret
+.section .rdata,"dr"
+seconds: .float 0.003
+fraction: .float 0.18
+.text
+
+# APawn::calcVelocity compares speed squared against 100 after braking.
+# In moving volumes the next impulse is proportional to dt. Keep the
+# cutoff below that impulse at the same ratio as 60 Hz. ESI = &Velocity.
+.globl _brakeThreshold
+_brakeThreshold:
+    mov eax, [esi-28]
+    test eax, eax
+    jz stockBrake
+    test DWORD PTR [eax+1132], 0x7fffffff
+    jnz movingVolume
+    test DWORD PTR [eax+1136], 0x7fffffff
+    jz stockBrake
+movingVolume:
+    cmp DWORD PTR [ebp+20], 0x3c888889
+    jae stockBrake
+    fld DWORD PTR [ebp+20]
+    fmul DWORD PTR [speedRate]
+    fmul st(0), st(0)
+    fxch st(1)
+    fcompp
+    ret
+stockBrake:
+    fcomp DWORD PTR [speedSquared]
+    ret
+.section .rdata,"dr"
+speedRate: .float 600
+speedSquared: .float 100
+.text
+
+# Only smoothTurn's gain-limited branch. Preserve its velocity and conversion,
+# but advance one signed unit if a nonzero final step would truncate to zero.
+.globl _smoothStep
+_smoothStep:
+    call DWORD PTR [_turnTruncate]
+    test eax, eax
+    jnz turnDone
+    cmp DWORD PTR [esp+0x24], 0
+    jle turnDone
+    mov edx, [esi]
+    cmp edx, [esp+0x2c]  # signed error * smoothing gain, not ramp-up velocity
+    jne turnDone
+    test edx, 0x7fffffff
+    jz turnDone
+    sar edx, 31
+    lea eax, [edx+edx+1]
+turnDone:
+    ret
+
 # At the perspective constructor call ST(0) = viewport aspect.
 # Horizontal multiplier = (4/3)/aspect, vertical multiplier = 4/3.
 .globl _projection

@@ -4,6 +4,7 @@
 #include <cstring>
 #include <vector>
 #include <utility>
+#include <initializer_list>
 
 // Rebuild expanded UE2 objects and their export entries.
 // The loader reads this private image. The original package is never opened
@@ -64,7 +65,8 @@ inline bool build(Image& d) {
     // Expand the native remapper, including conflict removal and both keys.
     for(unsigned pos:{0x383fb,0x38415,0x3aeab,0x3b17e,0x4a2c9,0x4d5ec,
                       0xbde35,0xbde5d,0xc756c,0xc92eb,0xcd2da,0xcd31f,0xcd3b5,0xcead9})
-        d[pos]=7;
+        d[pos]=8;
+    put(d,0x48300,0x3bc49ba6); // Keyboard row gap .006
     // Give key pairs more room and keep the focus border inside the page.
     put(d,0x482eb,0x3e0f5c29); // OptionsKeyboard_W = .14
     put(d,0xce535,0x3e0f5c29); // InitComponent, 512-wide
@@ -138,8 +140,10 @@ inline bool build(Image& d) {
     // Automated controls need distinct exports and reflected fields.
     constexpr unsigned potion=13543, buttonField=potion+1, label=potion+2, labelField=potion+3;
     constexpr unsigned buttonName=6962, labelName=4435; // BtnPotions, LblPotionName
-    put(d,20,labelField);
-    put(d,56,labelField);
+    constexpr unsigned console=labelField+1, consoleLabel=console+2;
+    constexpr unsigned consoleButtonName=2913, consoleLabelName=1864;
+    put(d,20,consoleLabel+1);
+    put(d,56,consoleLabel+1);
     auto field=[&](Image& entry,unsigned defaults,unsigned next) {
         const auto offset=objects.size();
         objects.insert(objects.end(),{0,0});
@@ -162,8 +166,10 @@ inline bool build(Image& d) {
     // after Jump instead. Its new Next reference needs one extra byte.
     Image jump;
     field(jump,0x8e457,labelField);
-    control(0x2f6c76,8349,buttonName,0x8e3cf,1048); // BtnPotions -> lblAutoLevel
-    control(0x2f6c64,8281,labelName,0x4de62,buttonField); // LblPotionName -> BtnPotions
+    control(0x2f6c76,8349,buttonName,0x8e3cf,consoleLabel+1);
+    control(0x2f6c64,8281,labelName,0x4de62,buttonField);
+    control(0x2f6c76,8260,consoleButtonName,0x8e3cf,1048);
+    control(0x2f6c64,8270,consoleLabelName,0x4de62,console+1);
     Image panel;
     start=objects.size();
     objects.insert(objects.end(),d.begin()+0x47de6,d.begin()+0x483ac);
@@ -173,33 +179,40 @@ inline bool build(Image& d) {
     index(objects,labelName);
     objects.insert(objects.end(),{0x55,3});
     index(objects,label);
+    index(objects,consoleButtonName);
+    objects.insert(objects.end(),{0x55,3});
+    index(objects,console);
+    index(objects,consoleLabelName);
+    objects.insert(objects.end(),{0x55,3});
+    index(objects,consoleLabel);
     objects.push_back(0);
     index(panel,objects.size()-start);
     index(panel,imports+start);
 
-    // Reuse Attack's four layout assignments and localized caption on row 5.
-    // The new field reference is three bytes on disk but still four in the VM.
-    Image layout;
-    unsigned from=0xce7d3;
-    for(unsigned ref:{0xce7d6,0xce7e4,0xce7f2,0xce800,0xce81e}) {
-        layout.insert(layout.end(),d.begin()+from,d.begin()+ref);
-        index(layout,labelField);
-        from=ref+2;
-    }
-    layout.insert(layout.end(),d.begin()+from,d.begin()+0xce838);
-    layout.insert(layout.end(),{'S','2','W'}); // menuitems_S2W
-    layout.insert(layout.end(),d.begin()+0xce83b,d.begin()+0xce845);
-    d[0xce818]=6; // Attack below potions
-
-    // InGame_KeyButtons[5] = BtnPotions; AliasNames1[5] = ...
-    constexpr unsigned char bind[]={
-        0x0f,0x1a,0x2c,5,1,0x6b,4,1,0x68,0xd3,1,
-        0x0f,0x1a,0x2c,5,1,0x5b,3,0x1f
+    // Repeat Attack's layout, localization and key lookup for both extra rows.
+    Image rows;
+    auto row=[&](unsigned button,unsigned char slot,const char* id,const char* action) {
+        unsigned from=0xce7d3;
+        for(unsigned ref:{0xce7d6,0xce7e4,0xce7f2,0xce800,0xce81e}) {
+            rows.insert(rows.end(),d.begin()+from,d.begin()+ref);
+            index(rows,button+3);
+            from=ref+2;
+        }
+        rows.insert(rows.end(),d.begin()+from,d.begin()+0xce838);
+        rows.insert(rows.end(),id,id+3);
+        rows.insert(rows.end(),d.begin()+0xce83b,d.begin()+0xce845);
+        rows.insert(rows.end(),{0x0f,0x1a,0x2c,slot,1,0x6b,4,1});
+        index(rows,button+1);
+        rows.insert(rows.end(),{0x0f,0x1a,0x2c,slot,1,0x5b,3,0x1f});
+        rows.insert(rows.end(),action,action+std::strlen(action)+1);
     };
-    constexpr char action[]="LoadPotionSelectMenu";
-    // Original layout has 16 two-byte object references and one one-byte name.
-    constexpr unsigned layoutSize=0xce845-0xce7d3+16*2+3;
-    constexpr unsigned expanded=layoutSize+sizeof(bind)+sizeof(action)+5;
+    row(potion,5,"S2W","LoadPotionSelectMenu");
+    d[0xce818]=7;
+    row(console,7,"S2C","Type");
+    d[0xce818]=6;
+    // Each row expands 11 two-byte refs, five three-byte refs and a name,
+    // plus three refs in the key assignments.
+    unsigned expanded=rows.size()+2*(11*2+5+3+5);
     put(d,0xce410,0x9d6+expanded);
     for(unsigned pos:{0xcead2,0xceb6a,0xceb72,0xceba5}) {
         unsigned dest=d[pos]+256*d[pos+1]+expanded;
@@ -208,9 +221,7 @@ inline bool build(Image& d) {
     Image init;
     start=objects.size();
     objects.insert(objects.end(),d.begin()+0xce3fd,d.begin()+0xceacc);
-    objects.insert(objects.end(),layout.begin(),layout.end());
-    objects.insert(objects.end(),bind,bind+sizeof(bind));
-    objects.insert(objects.end(),action,action+sizeof(action));
+    objects.insert(objects.end(),rows.begin(),rows.end());
     objects.insert(objects.end(),d.begin()+0xceacc,d.begin()+0xcebbe);
     index(init,objects.size()-start);
     index(init,imports+start);
@@ -227,6 +238,47 @@ inline bool build(Image& d) {
     index(book,objects.size()-start);
     index(book,imports+start);
 
+    // The sixth slot has stock materials in all five GUI style states,
+    // unlike slots 1-5, which use _hili for hover and pressed. Rewrite
+    // both paths that assign the slot images (initial/load and reset).
+    auto saveStyle = [&](unsigned offset, unsigned size, unsigned local,
+                         unsigned first, unsigned second, unsigned expanded,
+                         bool jumps, Image& entry) {
+        Image fn(d.begin()+offset,d.begin()+offset+size);
+        uint32_t length;
+        std::memcpy(&length,fn.data()+19,4);
+        if (length != expanded) return false;
+        put(fn,19,expanded+18);
+        if (jumps) {
+            // All these expanded VM destinations follow both insertions.
+            for (auto [pos,target] : std::initializer_list<std::pair<unsigned,unsigned>>{
+                {0xd2492,0xac9},{0xd249c,0xabf},{0xd25fa,0xabf},
+                {0xd2740,0xabf},{0xd2887,0xabf},{0xd29ce,0xabf},
+                {0xd2b15,0xabf},{0xd2b18,0xabc},{0xd2c4a,0xabf}}) {
+                unsigned i=pos-offset;
+                if (fn[i+1]+256u*fn[i+2]!=target) return false;
+                fn[i+1]=(target+18)&255; fn[i+2]=(target+18)>>8;
+            }
+        }
+        const Image plain={0x1c,0xb2,0x00,(unsigned char)local,1,0x20,0xa2,0x16};
+        const Image hili={0x1c,0xb2,0x70,0x00,(unsigned char)local,1,
+                          0x1f,'_','h','i','l','i',0,0x16,0x20,0xa2,0x16};
+        for (auto pos : {second,first}) {
+            unsigned i=pos-offset;
+            if (std::memcmp(fn.data()+i,plain.data(),plain.size())) return false;
+            fn.erase(fn.begin()+i,fn.begin()+i+plain.size());
+            fn.insert(fn.begin()+i,hili.begin(),hili.end());
+        }
+        index(entry,fn.size());
+        index(entry,imports+objects.size());
+        objects.insert(objects.end(),fn.begin(),fn.end());
+        return true;
+    };
+    Image revertSave, setSave;
+    if (!saveStyle(0xd1ce8,1928,0x46,0xd23cc,0xd23fd,0xa52,false,revertSave) ||
+        !saveStyle(0xd2470,2033,0x48,0xd2baf,0xd2be0,0xacb,true,setSave))
+        return false;
+
     // Replace from the end so earlier package offsets stay valid.
     auto replace = [&](size_t pos,const Image& v,size_t bytes=5) {
         d.erase(d.begin()+pos,d.begin()+pos+bytes);
@@ -234,6 +286,8 @@ inline bool build(Image& d) {
     };
     replace(0x2f271a,handler);
     replace(0x2f14ce,frontHandler);
+    replace(0x2e12a8,setSave);
+    replace(0x2e1297,revertSave);
     replace(0x2e113a,init);
     replace(0x2dadc3,book,4);
     replace(0x2d9908,jump,4);
