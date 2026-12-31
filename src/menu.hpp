@@ -1,5 +1,4 @@
 #pragma once
-#include "puss_script.hpp"
 #include "poster.h"
 #include <cstdint>
 #include <cstring>
@@ -34,7 +33,7 @@ inline void put(Image& d, size_t pos, uint32_t v) {
     std::memcpy(&d[pos], &v, 4);
 }
 
-inline bool build(Image& d,bool improvedPuss=true) {
+inline bool build(Image& d) {
     if (d.size() != stockSize) return false;
     constexpr unsigned imports = 0x2bba63, exports = 0x2c0623;
     // Mark the WinLeft literals in both PosterBtn InitComponent scripts.
@@ -280,16 +279,6 @@ inline bool build(Image& d,bool improvedPuss=true) {
         !saveStyle(0xd2470,2033,0x48,0xd2baf,0xd2be0,0xacb,true,setSave))
         return false;
 
-    auto addObject=[&](const Image& code) {
-        Image entry;
-        index(entry,code.size());
-        index(entry,imports+objects.size());
-        objects.insert(objects.end(),code.begin(),code.end());
-        return entry;
-    };
-    Image pussIdle=addObject(puss_script::idle(d,improvedPuss));
-    Image pussTaunt=addObject(puss_script::taunt(d,improvedPuss));
-
     // Replace from the end so earlier package offsets stay valid.
     auto replace = [&](size_t pos,const Image& v,size_t bytes=5) {
         d.erase(d.begin()+pos,d.begin()+pos+bytes);
@@ -300,8 +289,6 @@ inline bool build(Image& d,bool improvedPuss=true) {
     replace(0x2e12a8,setSave);
     replace(0x2e1297,revertSave);
     replace(0x2e113a,init);
-    replace(0x2dffd1,pussIdle);
-    replace(0x2dffae,pussTaunt);
     replace(0x2dadc3,book,4);
     replace(0x2d9908,jump,4);
     replace(0x2c4179,panel);

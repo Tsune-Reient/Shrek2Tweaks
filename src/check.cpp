@@ -178,16 +178,6 @@ int main(int argc,char** argv) {
     menu::Image data(menu::stockSize);
     if (!in.read(reinterpret_cast<char*>(data.data()), data.size()) ||
         in.peek()!=EOF || !menu::build(data)) return 1;
-    {
-        // Both settings differ only in the two jump targets, so the switch can flip them live.
-        in.seekg(0);
-        menu::Image stock(menu::stockSize);
-        in.read(reinterpret_cast<char*>(stock.data()),stock.size());
-        assert(menu::build(stock,false) && stock.size()==data.size());
-        int changed=0;
-        for(size_t i=0;i<data.size();++i) changed+=data[i]!=stock[i];
-        assert(changed==3); // df 00/1d 01 and 23 01/7b 01
-    }
     // Both InitComponent scripts assign PosterBtn.WinLeft. Verify the
     // property reference and float token as well as the marker itself.
     for (size_t pos : {0x94112, 0x931b3}) {

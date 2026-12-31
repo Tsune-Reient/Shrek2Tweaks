@@ -2140,11 +2140,11 @@ void start() {
         !verify(L"GUI.dll","8a964d576f315ddc6a3bbcf4b86d44c36a7d86ae70a350f7bf78a75f38fe7e08") ||
         !verify(L"D3DDrv.dll","5ff643295ef507e399ccd4c886f9f36928f7ea43d815c58004176aa557706c61") ||
         !verify(L"SHGame.u","ddc28e6c44acb65b362633cc6fd554438f89703d92a95cfcd2956fe948fcbf3f",true) ||
-        !menu::build(package,puss::improved)) {
+        !menu::build(package)) {
         log("Unsupported files. Restore original KnowWonder game files.");
         return;
     }
-    if(!puss::install(eng)) log("Puss boss: animation hook failed");
+    if(!puss::install(eng)) log("Puss boss: hooks failed");
     log(puss::improved ? "Puss boss: improved" : "Puss boss: original");
     advancedConfig::load();
     if(tutorial::skip[0] && !branch(eng+0x11bbf4,tutorial::startupMap,6)) log("Intro movie hook failed");

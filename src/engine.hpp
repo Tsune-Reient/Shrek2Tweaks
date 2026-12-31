@@ -22,11 +22,24 @@ struct Array {
     int capacity;
 };
 
+struct Archive {
+    Byte unknown00[0x10];
+    int isLoading;
+};
+static_assert(offsetof(Archive,isLoading)==0x10);
+
+struct Object;
 struct State;
 struct Class;
 struct StateFrame {
-    Byte unknown00[0x1c];
+    void* vtable;
+    Byte* node;
+    Object* object;
+    Byte* code;
+    Byte unknown10[0x0c];
     State* state;
+    Byte unknown20[8];
+    int latentAction;
 };
 struct Object {
     Byte unknown00[0x0c];
@@ -70,7 +83,9 @@ struct State {
 struct Class {
     State state;
 };
+static_assert(offsetof(StateFrame,code)==0x0c);
 static_assert(offsetof(StateFrame,state)==0x1c);
+static_assert(offsetof(StateFrame,latentAction)==0x28);
 static_assert(offsetof(Object,stateFrame)==0x0c);
 static_assert(offsetof(Object,objectClass)==0x24);
 static_assert(offsetof(Field,super)==0x2c);
@@ -85,6 +100,9 @@ static_assert(offsetof(Function,code)==0x94);
 static_assert(offsetof(State,functions)==0x9c);
 static_assert(sizeof(State)==0x49c);
 
+constexpr int nativeSleep=256;
+constexpr int nativeFinishAnimation=261;
+constexpr int pollSleep=384;
 constexpr DWORD functionIsExec=0x200;
 constexpr DWORD functionIsNative=0x400;
 constexpr DWORD propertyIsOptional=0x10;
@@ -95,6 +113,11 @@ struct LevelInfo {
     Object object;
     Byte unknown28[0x5c4];
     Object* game;
+};
+struct Actor {
+    Object object;
+    Byte unknown28[0x74];
+    LevelInfo* level;
 };
 struct Pawn {
     Object object;
@@ -121,6 +144,7 @@ struct Level {
     Array<Object*> actors;
 };
 static_assert(offsetof(LevelInfo,game)==0x5ec);
+static_assert(offsetof(Actor,level)==0x9c);
 static_assert(offsetof(Pawn,weapon)==0x4ac);
 static_assert(offsetof(Pawn,selectedItem)==0x4b4);
 static_assert(offsetof(PlayerController,level)==0x9c);
@@ -207,6 +231,14 @@ bool derivesFrom(const Class* candidate,const Class* ancestor) {
 template<class T>
 T* find(const wchar_t* path) {
     return findObject ? static_cast<T*>(findObject(nullptr,nullptr,path,0)) : nullptr;
+}
+template<class T>
+T* property(void* object,const wchar_t* path) {
+    auto field=find<Property>(path);
+    return field ? &At<T>(object,field->offset) : nullptr;
+}
+void** natives() {
+    return Export<void*>(L"Core.dll","?GNatives@@3PAP8UObject@@AEXAAUFFrame@@QAX@ZA");
 }
 void* findMaterial(const wchar_t* name) {
     void* const anyPackage=reinterpret_cast<void*>(-1);

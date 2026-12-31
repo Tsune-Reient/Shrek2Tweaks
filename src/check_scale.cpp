@@ -592,6 +592,7 @@ static void checkMenu() {
     skipBook.select(0);
     assert(GetPrivateProfileIntW(L"Game",L"SkipIntroMovies",0,settings)==1 && !skipBook.selected());
     assert(choices.size()==9 && indexOf(&improvedPuss)>=0);
+    assert(!puss::isStop(puss::idle,0x10c) && !puss::isStop(puss::idle,0x120) && puss::isStop(puss::idle,0xdf));
     improvedPuss.select(0);
     assert(GetPrivateProfileIntW(L"Game",L"ImprovedPuss",1,settings)==0 && !improvedPuss.selected());
     improvedPuss.select(1);

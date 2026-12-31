@@ -43,9 +43,8 @@ void scrollBy(int step) {
 }
 
 void evaluate(ScriptFrame* frame,void* result) {
-    static auto operations=ue::Export<void*>(L"Core.dll","?GNatives@@3PAP8UObject@@AEXAAUFFrame@@QAX@ZA");
     int operation=*frame->code++;
-    ue::ThisCall<void>(operations[operation],frame->object,frame,result);
+    ue::ThisCall<void>(ue::natives()[operation],frame->object,frame,result);
 }
 void release(FStringView& text) {
     static auto destroy=ue::Export<void>(L"Core.dll","??1FString@@QAE@XZ");
