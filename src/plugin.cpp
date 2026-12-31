@@ -1005,6 +1005,7 @@ bool install(Rand* natives) {
 }
 
 #include "factory.hpp"
+#include "cheats.hpp"
 namespace pad { void tick(float); }
 namespace tutorial { void repairSkippedAction(); }
 namespace bindings { void consoleKey(Byte*); }
@@ -1013,6 +1014,7 @@ void __fastcall tickWorld(Byte* level,LevelTick* table,float elapsed) {
     static Byte* lastInfo;
     auto actors=*reinterpret_cast<Byte***>(level+48);
     completion::level=reinterpret_cast<ue::Level*>(level);
+    cheats::restore();
     world::beginSpinFrame(actors[0]!=lastInfo);
     cameraInput::beginFrame(actors[0]!=lastInfo);
     if(actors[0]!=lastInfo) {

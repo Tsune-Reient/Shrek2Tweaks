@@ -240,6 +240,11 @@ T* property(void* object,const wchar_t* path) {
 void** natives() {
     return Export<void*>(L"Core.dll","?GNatives@@3PAP8UObject@@AEXAAUFFrame@@QAX@ZA");
 }
+void callScript(Object* object,Function* function) {
+    static auto processEvent=Export<void>(L"Core.dll","?ProcessEvent@UObject@@UAEXPAVUFunction@@PAX1@Z");
+    void* const none=nullptr;
+    if(processEvent) ThisCall<void>(processEvent,object,function,none,none);
+}
 void* findMaterial(const wchar_t* name) {
     void* const anyPackage=reinterpret_cast<void*>(-1);
     return materialClass ? findObject(materialClass(),anyPackage,name,0) : nullptr;
