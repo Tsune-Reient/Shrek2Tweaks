@@ -79,5 +79,26 @@ int main(int argc,char** argv) {
         std::memcpy(&bits, data.data()+pos, sizeof(bits));
         assert(bits==POSTER_LEFT_BITS);
     }
+    // The two replacement functions must each contain six hover/pressed pairs.
+    // Read compact export entries from the relocated export table by index.
+    auto u32=[&](size_t pos) { uint32_t v; std::memcpy(&v,data.data()+pos,4); return v; };
+    size_t at=u32(24);
+    auto compact=[&]() {
+        unsigned b=data.at(at++),v=b&63,shift=6; bool more=b&64,negative=b&128;
+        while(more) { b=data.at(at++); v|=(b&127)<<shift;shift+=7;more=b&128; }
+        return negative?-int(v):int(v);
+    };
+    for(int n=1;n<=8209;++n) {
+        compact(); compact(); at+=4; compact(); at+=4;
+        auto size=compact(); auto offset=size?compact():0;
+        if(n==8208 || n==8209) {
+            assert(size==(n==8208?1946:2051));
+            const char suffix[]="_hili";
+            int count=0;
+            for(int j=0;j+int(sizeof(suffix))<=size;++j)
+                count+=!std::memcmp(data.data()+offset+j,suffix,sizeof(suffix));
+            assert(count==12 && u32(offset+19)==(n==8208?2660u:2781u));
+        }
+    }
     return fwrite(data.data(),1,data.size(),stdout)!=data.size();
 }

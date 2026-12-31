@@ -71,6 +71,7 @@ Text caption(Text value) {
         {L"FONT",L"ШРИФТ"}, {L"Automatic",L"Авто"}, {L"Original",L"Оригинальный"},
         {L"English",L"Английский"}, {L"Russian",L"Русский"},
         {L"POTION MENU",L"МЕНЮ ЗЕЛИЙ"},
+        {L"CONSOLE",L"КОНСОЛЬ"},
         {L"SMOOTHING",L"СГЛАЖИВАНИЕ МЫШИ"},
         {L"Normal",L"Обычное"}, {L"Strong",L"Сильное"},
         {L"GAMEPAD",L"ГЕЙМПАД"}, {L"3D SOUND",L"ОБЪЁМНЫЙ ЗВУК"},
@@ -226,10 +227,23 @@ Text translated(Text value) {
     if(!installed || !value) return value;
     value=saveTitle(value);
     if(!text.selected) return value;
-    if(!wcscmp(value,L"POTION MENU")) return caption(value);
+    if(!wcscmp(value,L"POTION MENU") || !wcscmp(value,L"CONSOLE")) return caption(value);
     auto& menu=text.pack().menu;
     auto it=menu.find(value);
     if(it!=menu.end()) return it->second.c_str();
+    // The book appends the slot number and question mark after Localize().
+    // Translate only that exact dynamic confirmation; never touch save data.
+    constexpr wchar_t erasePrefix[]=L"TO DELETE SAVED GAME";
+    constexpr size_t prefixSize=std::size(erasePrefix)-1;
+    if(!_wcsnicmp(value,erasePrefix,prefixSize) && value[prefixSize]==L' ') {
+        Text suffix=value+prefixSize;
+        Text digits=suffix+wcsspn(suffix,L" ");
+        Text end=digits+wcsspn(digits,L"0123456789");
+        if(end!=digits && *end==L'?' && !end[1]) {
+            if(auto label=lookup(text.pack(),L"HpMenu",0,L"menuitems_87"))
+                return menu.emplace(value,std::wstring(label)+suffix).first->second.c_str();
+        }
+    }
     // Remapping joins two localized names before the control is drawn.
     Text sep=wcsstr(value,L" or ");
     if(!sep || sep-value>32 || wcslen(sep+4)>32) return value;

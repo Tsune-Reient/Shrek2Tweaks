@@ -3,6 +3,7 @@ FLAGS = -std=c++17 -Wall -Wextra -O2
 all: build/Shrek2Widescreen.asi
 
 build/Shrek2Widescreen.asi build/check-layout.exe build/check-scale.exe: src/saves.hpp src/art.hpp src/dialogue.hpp src/english_only.inc src/gamepad.hpp src/camera.hpp
+build/Shrek2Widescreen.asi build/check-layout.exe build/check-scale.exe: src/world.hpp src/factory.hpp
 
 build:
 	mkdir -p build
@@ -21,7 +22,7 @@ build/check: src/check.cpp src/menu.hpp src/poster.h src/hud.hpp src/movie.hpp |
 
 test: build/check all
 	@test -n "$(SYSTEM)"
-	@build/check "$(SYSTEM)/SHGame.u" | sha256sum | grep '^1dc69756f6c730979317f2b735504ce2aba73a107fec98b28bb6a83443458f76 '
+	@build/check "$(SYSTEM)/SHGame.u" | sha256sum | grep '^40780f7dbd6010aac50e324ba0ef2fbaaa770855630eabd2ea8915d3a7a26d33 '
 	@llvm-readobj --coff-exports build/Shrek2Widescreen.asi | grep 'Name: InitializeASI'
 .PHONY: all test
 
@@ -58,5 +59,5 @@ build/check-scale.exe: src/check_scale.cpp src/plugin.cpp src/scale.hpp src/dept
 	$(CXX32) $(FLAGS) -static -o $@ src/check_scale.cpp src/hooks.S $(LDLIBS) -ld3d9
 
 test-scale: build/check-scale.exe
-	wine $<
+	wine $< $(if $(SYSTEM),"$(SYSTEM)/Engine.dll")
 .PHONY: test-scale

@@ -2,6 +2,58 @@
 
 ## Current status
 
+### 2026-12-31 — verified integrated update and save-menu fixes
+
+Installed and rebuilt ASI SHA-256 `77ab292877a2bfcec95a5619612e8e8a6a10c4951634988e3c1ec3462c5f45c9` (19:11 MSK). All previous FPS and UI corrections are retained. The original slot-six hover/pressed script omission and dynamic Russian delete label are fixed; all six native style arrays passed in empty and occupied configurations, and the full native regression suite passed. The owner previously confirmed the barrel fix. The regular game, source build, and rebuilt runtime archive match. See the [current handoff](SESSION-HANDOFF-2026-12-31.md), [save-menu validation](SAVE-MENU-FIXES-2026-12-31.md), and [Karma audit / remaining candidate](FPS-AUDIT-2026-12-31-1841-karma.md).
+
+The following are historical checkpoints, not current installed hashes or open-status claims.
+
+
+### 2026-12-31 — broader gameplay coverage
+
+17 remaining map startup probes passed mixed frame-time; real Puss jump/attack timings, first damage latch and both native stock projectile impact paths verified. No new patch from this pass; later enemy retaliation differed and remains unclassified. See [gameplay audit](FPS-AUDIT-2026-12-31-1840-gameplay.md). Current installed ASI remains `0c4cca43…`.
+
+### 2026-12-31 — thrown potion rotation
+
+Current normal game ASI `0c4cca433dd5648a4e7162312e609428210b8802593f21b93bca18760c798caf`. Actual native potion spin was losing angular units at high FPS; scoped fractional carry restores nominal speed (within one unit) while preserving stock60 and earlier fixes. Full native tests passed. See [bottle audit](FPS-AUDIT-2026-12-31-1827-bottle.md).
+
+### 2026-12-31 — camera input precision
+
+Current regular ASI `3d21438b1c1633648eb0d66c1477980e79f2541225af645fdf4c9fd7fc511313`. Native BaseCam yaw and pitch lost tiny inputs at high rates; narrowly scoped fractional carry restores intended motion and preserves stock60. Sparse impulses, native regression suite and ordinary startup passed. See [camera audit](FPS-AUDIT-2026-12-31-1823-camera.md).
+
+### 2026-12-31 — camera and location sampling audit
+
+No new patch required. Native camera shake multiplier is gated by elapsed-time chance, and the sliding location counter does not move the 2.5-second combined threshold at high FPS. See [pass 4](FPS-AUDIT-2026-12-31-1738.md). Live ASI remains `0ced2898…`.
+
+### 2026-12-31 — spawn geyser grace timing
+
+Regular game and source build SHA-256 `0ced289856479fc7aa3c7adc00e2cba067493f6a386a4bce9bb893a61f5fc1d0`. Corrects actual SpawnedGenericGeyser activation grace from 8.33ms at 720 Hz to the original 100ms; native prison and factory repeated activation verified. All previous FPS fixes retained, full tests passed, Core IDB saved. Actual player damage and full-level gameplay remain untested. See [pass 3](FPS-AUDIT-2026-12-31-1729.md).
+
+### 2026-12-31 — Mongo crumb timing and additional platform validation
+
+Current regular installed and built ASI `75b28bb3edaed03a8f11f993177a729cbd12a0fed02a4838ee957beff539bb1a`, includes barrel, continuous rotation and Mongo's scoped elapsed-time random event. Verified literal Rand(300)==0 in actual Castle Siege Mongo.Tick, both actors' calls, and normalized high-rate probability; stock 60 RNG unchanged. Native moving metal platform/elevator and off-center carry at 60/720/mixed passed without steep-floor events. Projectile retry static candidate does not have confirmed real stock bounce/retry use, so left untouched. Full native tests and noninstrumented Castle Siege smoke passed. See [audit follow-up](FPS-AUDIT-2026-12-31-1704.md) for precise evidence and limits.
+
+### 2026-12-31 — installed barrel and continuous rotation fixes
+
+The regular Faugus ASI now matches production build `bc769228f6cd87423d6a3d378da1b2fa4ea6f48315705beea4e212eade5039a2`, with backups of both earlier versions. The owner-confirmed barrel fix is included. Native continuous spinning rotation previously truncated fractional rotator units each frame; Coin11 was 4% slower at controlled 720/960 FPS than 60. Scoped carry restores 15000 units/s to within one unit over measured active duration, 60 unchanged, no shared rotation operator modification. Full tests and isolated ordinary startup smoke passed. See [the broader FPS audit](FPS-AUDIT-2026-12-31.md) for all verified evidence, remaining candidate paths, and IDBs. This supersedes older deployment/validation status; runtime/source release ZIPs are unchanged.
+
+### 2026-12-31 — verified barrel movement correction (owner-confirmed isolated candidate, not installed)
+
+The owner's actual high-FPS recording identifies `KWMover0` (Barrel_Up), not the separate KWMover1 activation issue. A 0.495 contact normal missed the previous 0.5 guard. A fixed geometric floor slide then became an opposite velocity via displacement/dt. The narrow additional band now accepts 0.49 only below 1/65s, preserving existing same-base, mesh, distance and walkability guards. Controlled 720 Hz first pulse improves 6.55→68.87 units; at 60 all compared positions identical. Full native suite passed; recorded frame-duration replay and ordinary startup smoke passed. The project build `735c365e...` matches independently tested source. The existing installed ASI and release ZIPs `daff3eea...` remain the previous build. Owner confirmed sticking fixed at 16:26 MSK. New passive recorder captured 22/22 previously missed high-rate bevel contacts corrected; steeper sides retained. Applies to any platform_water_sm actor, not all platform meshes. Other collision cases remain open. See [RAFT-INVESTIGATION-2026-12-31.md](RAFT-INVESTIGATION-2026-12-31.md) for precise evidence and the isolated retest.
+
+
+### 4.0 — 2026-12-30, native variable timestep, barrel raft, smoothed turns and menu colors
+
+**Installed ASI SHA-256:** `daff3eeae2d8bf04f39124a2a2ed9e45f1317fa4104274059a4e0caacd9291f6` (570368 bytes). Installed to supported Faugus at 21:27 and packaged at 21:28 MSK; build, runtime ZIP and live binary verified identical. The previous binary is preserved as `build/Shrek2Widescreen-7598b0ae.backup`. No new installation was performed during this documentation refresh.
+
+**Read [SESSION-HANDOFF-2026-12-30.md](SESSION-HANDOFF-2026-12-30.md) first in a fresh Astra session.** It contains the current working tree, build/ZIP hashes, exact engine and GUI hook addresses, tests, IDA state and open risks. The historical sections below are not the current release identity.
+
+- Restored native variable frame delta rather than fixed-60 interpolation. Scoped landing thresholds, conveyor braking cutoff, tiny top-level pawn dispatch, wider-frustum margin, factory alarm light radius, console remapping and cutscene action recovery remain as documented in the handoff.
+- **OPEN — barrel platform:** deployed a seam-specific adjustment for `KWMover1` (`8_Prison_PIB`, `platform_water_sm`) via walking-floor sweep at Engine VA `0x10486E37`. Stock 240 Hz forward/backward displacement ~20–23 units, improved to ~33.59 in controlled isolated tests. **Maksim confirmed the barrel platform still lags in live gameplay at 22:13 MSK.** The isolated improvement is not a resolution. The earlier sinking grate was not the user's platform. Prioritize a controlled 60/high/mixed-FPS native call-graph/state/timer audit following the private MTX project's methodology, distinguishing actual elapsed physics intervals, continuous rates, one-shot events and discrete cadence, then prove a Shrek-specific fix through focused Engine.dll regressions and uninstrumented A/B gameplay. See the handoff for the detailed plan; do not transplant MTX offsets/patches or impose a fixed world timestep.
+- Corrected the independent smoothed-turn integer dead zone at Engine VA `0x1047F70F`. Native stock residual increases at 60/240/960 Hz; the landed signed-one-unit finishing step passes convergence and no-overshoot tests at all three rates.
+- Gamepad setting titles retain red focus while option values/dropdown text use native colors. Isolated simulated gamepad verification and caption-state tests passed.
+- Final `make test test-scale test-layout` passed, two ZIPs verified. Actual live gameplay after installation, native Windows, physical controller, broader platform coverage and performance measurement remain unverified. The current source archive predates this documentation-only refresh.
+
 ### 4.0 — 2026-12-29, supersampling, controller focus and vine traversal
 
 **Installed ASI SHA-256:** `1517a3f958f4d33c927063500310a3ab27bf224d7529a036787af0cb3050dcce`. The build, runtime ZIP member and supported Faugus `Shrek 2/System` copy match. The installer preserved the INI and made `Widescreen backups/Shrek2Widescreen-20261229-161829.iLhkDV.backup`. The separate unsupported `Shrek 2 RU` installation was not updated in this pass. Use the hash, not the unchanged 4.0 banner.
@@ -532,7 +584,7 @@ sha256sum build/Shrek2Widescreen.asi "$SYSTEM/Shrek2Widescreen.asi"
 unzip -p Shrek2-Widescreen.zip Shrek2Widescreen.asi | sha256sum
 ```
 
-- `make test` runs `src/check.cpp` against stock SHGame.u, checks both poster property references and tags, exercises HUD classification and movie pixel conversion, compares the generated image to SHA-256 `a73cd59e8cd195e81ece8edaa9a09030ed27b31d04df26074aa67ad49d632391` and checks the ASI export. Review package changes before updating that digest. The six-file compatibility check runs at game startup.
+- `make test` runs `src/check.cpp` against stock SHGame.u, checks both poster property references and tags, exercises HUD classification and movie pixel conversion, compares the generated image to SHA-256 `40780f7dbd6010aac50e324ba0ef2fbaaa770855630eabd2ea8915d3a7a26d33` and checks the ASI export. Review package changes before updating that digest. The six-file compatibility check runs at game startup.
 - `make test-layout` separately runs `src/check_layout.cpp` in Wine. It exercises the real x86 button and mouse hooks with synthetic objects. The seven resolutions in the table cover poster bounds and horizontal input only.
 - `make test-close` runs the Wine viewport message and five-second timeout checks. The simulated stall returns the low byte of ERROR_TIMEOUT.
 - `make test-scale` uses simulated GUI objects and a real Direct3D 9 device under Wine. It covers selection, scroll limits, dragging, paging, dismissal, INI persistence, offscreen targets, pixel readback, reset and release. In-game screenshots are a separate check on fonts, artwork and draw order.
@@ -547,3 +599,7 @@ unzip -p Shrek2-Widescreen.zip Shrek2Widescreen.asi | sha256sum
 4. Enter the Drive Thru normally before opening the potion selector, buy a potion and use that purchase. Check side shading, button alignment, inventory count and return to gameplay. The diagnostic shop visit covered Cancel and the boss test used granted inventory.
 5. Measure movie FPS at 8K with and without the GPU path. With sound enabled, check EAX, the FGM commercial, movie audio synchronization and one audible click per Escape press.
 6. Repeat menu, HUD and movie checks on native Windows and in-game 4K. Other game builds remain outside the verified hash list.
+
+### Save-menu corrections (2026-12-31)
+
+See [SAVE-MENU-FIXES-2026-12-31.md](SAVE-MENU-FIXES-2026-12-31.md) for the numbered Russian delete prompt and slot-six native hover/pressed material restoration, with isolated menu and full native regression evidence.
