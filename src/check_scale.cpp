@@ -547,6 +547,36 @@ static void checkMenu() {
             assert(preferredRate==144);
         }
     }
+    {
+        // A complete file loads as the same settings, and later saves keep its comments.
+        auto saved=std::wstring(settings);
+        assert(GetTempFileNameW((saved.substr(0,saved.rfind(L'\\')+1)).c_str(),L"s2i",0,settings));
+        assert(DeleteFileW(settings));
+        scale::load(); display::load(); pad::load(); language::loadFont();
+        auto state=[] {
+            std::vector<int> v{scale::percent,scale::sharpness,scale::reverseDepth,display::mode,display::width,
+                               display::height,display::preferredRate,pad::sensitivity,language::fontIndex};
+            for(auto& b:pad::buttons) v.push_back(b.action);
+            return v;
+        };
+        auto expected=state();
+        listOptions();
+        scale::load(); display::load(); pad::load(); language::loadFont();
+        assert(state()==expected);
+        assert(GetPrivateProfileIntW(L"Video",L"RenderScale",0,settings)==100);
+        assert(GetPrivateProfileIntW(L"Game",L"SkipPussPauses",0,settings)==1);
+        scale::setSharpness(20);
+        WritePrivateProfileStringW(nullptr,nullptr,nullptr,settings);
+        std::string text(8192,0);
+        auto file=_wfopen(settings,L"rb");
+        assert(file);
+        text.resize(fread(&text[0],1,text.size(),file));
+        fclose(file);
+        assert(text.find("; Sharpening in percent")!=text.npos && text.find("Sharpness=20")!=text.npos);
+        DeleteFileW(settings);
+        wcscpy(settings,saved.c_str());
+        scale::load(); display::load(); pad::load(); language::loadFont();
+    }
     showPage(Controls);
     assert(indexOf(&skipMovies)>=0 && indexOf(&skipBook)>=0);
     sensitivity.select(5);

@@ -17,6 +17,8 @@
 #include "close.hpp"
 #include "hud.hpp"
 #include "menu.hpp"
+#include "shell.hpp"
+#include "ini.hpp"
 
 static_assert(sizeof(void*) == 4, "Build for Win32");
 extern "C" {
@@ -391,6 +393,12 @@ drawCard(Byte* c,void*,void* mat,float x,float y,float w,float h,float u,float v
 }
 
 namespace tutorial { const wchar_t* live(const wchar_t*); }
+namespace console {
+extern Byte* level;
+bool typing(Byte*);
+bool press(Byte*,int);
+void draw(Byte*,void*,float,float);
+}
 using WrappedPrint = void (__thiscall *)(Byte*,int,int*,int*,void*,float,float,int,const wchar_t*);
 WrappedPrint wrappedPrint;
 void __fastcall __attribute__((force_align_arg_pointer))
@@ -401,6 +409,7 @@ printText(Byte* canvas,void*,int style,int* width,int* height,void* font,
     // Identify the script font before Line substitutes the localized face.
     bool prompt=text && text[0]==L'(' && text[1]==L'>' && font && materialName &&
                 !wcscmp(materialName(font),L"ConsoleFont");
+    if(prompt) { sx=std::max(sx,1.f); sy=std::max(sy,1.f); } // thin strokes vanish below native size
     Line line(canvas,font,text,false);
     font=line.face;
     auto p=reinterpret_cast<float*>(canvas+0x38);
@@ -458,17 +467,26 @@ printText(Byte* canvas,void*,int style,int* width,int* height,void* font,
         return;
     }
     if(!prompt) return draw();
+    auto editor=[&]{
+        if(!style) return draw();
+        TextClip clip{p[0],p[1],p[0]+p[2],p[1]+p[3],font && !static_cast<int*>(font)[29]};
+        auto saved=textClip;
+        textClip=&clip;
+        console::draw(canvas,font,sx,sy);
+        textClip=saved;
+        *width=*height=0;
+    };
     auto viewport=*reinterpret_cast<Byte**>(canvas+0x9c);
-    if(!viewport) return draw();
+    if(!viewport) return editor();
     auto& origin=*reinterpret_cast<float*>(canvas+0x38);
     auto& clip=*reinterpret_cast<float*>(canvas+0x40);
     int screen=*reinterpret_cast<int*>(viewport+0x8c);
     int book=*reinterpret_cast<int*>(canvas+0x64);
-    if(screen<=book || (clip!=book && clip!=screen)) return draw();
+    if(screen<=book || (clip!=book && clip!=screen)) return editor();
     float savedOrigin=origin, savedClip=clip;
     origin-=(screen-book)/2;
     clip=float(screen);
-    draw();
+    editor();
     origin=savedOrigin;
     clip=savedClip;
 }
@@ -988,6 +1006,7 @@ namespace bindings { void consoleKey(Byte*); }
 void __fastcall tickWorld(Byte* level,LevelTick* table,float elapsed) {
     static Byte* lastInfo;
     auto actors=*reinterpret_cast<Byte***>(level+48);
+    console::level=level;
     world::beginSpinFrame(actors[0]!=lastInfo);
     cameraInput::beginFrame(actors[0]!=lastInfo);
     if(actors[0]!=lastInfo) {
@@ -1101,6 +1120,7 @@ GetClass objectClass;
 GetStyle getStyle;
 DrawStyle drawStyle;
 DrawCaption drawCaption;
+#include "console.hpp"
 
 struct HudOption {
     Byte* controller=nullptr;
@@ -1115,6 +1135,50 @@ struct HudOption {
 
 #include "gamepad.hpp"
 #include "tutorial.hpp"
+// Run before anything reads the file. Defaults equal what a missing key means.
+void listOptions() {
+    std::vector<ini::Option> options{
+        {"Video","DisplayMode","Borderless Fullscreen","Borderless Fullscreen, Fullscreen or Windowed"},
+        {"Video","ResolutionWidth","0","Game resolution. 0 selects it automatically"},
+        {"Video","ResolutionHeight","0",""},
+        {"Video","RefreshRate","0","Refresh rate in Hz for Fullscreen. 0 follows the desktop"},
+        {"Video","RenderScale","100","Rendering resolution in percent, 100 to 400 in steps of 25. Needs d3d8to9"},
+        {"Video","Sharpness","0","Sharpening in percent, 0 to 100 in steps of 10. Needs RenderScale above 100"},
+        {"Video","ReversedDepth","1","1 reduces z-fighting, 0 uses the original depth buffer. Needs d3d8to9"},
+        {"HUD","Position","Screen Edges","Screen Edges or Centered"},
+        {"Language","Text","English","Menus and subtitles: English or the name of a folder in Languages"},
+        {"Language","Voice","English","Spoken dialogue: English or the name of a folder in Languages"},
+        {"Language","Font","Automatic","Automatic, Original or Russian"},
+        {"Game","SkipIntroMovies","0","1 skips the opening movies"},
+        {"Game","SkipBookIntro","0","1 skips the camera flight to the menu book"},
+        {"Game","SkipPussPauses","1","1 removes the pauses between moves in the Puss in Boots fight, 0 keeps them"},
+        {"Gamepad","Sensitivity","100","Camera speed of the right stick in percent, 25 to 250 in steps of 25"}
+    };
+    auto narrow=[](const wchar_t* s) { return std::string(s,s+wcslen(s)); }; // ASCII tables
+    for(auto& b:pad::buttons)
+        options.push_back({"Gamepad",narrow(b.name),narrow(pad::labels[b.initial]),
+            &b==pad::buttons ? "Buttons: Unbound, JUMP, ATTACK, POTION MENU, PAUSE or QUIT GAME" : ""});
+    std::string text;
+    if(auto file=_wfopen(settings,L"rb")) {
+        char block[4096];
+        while(size_t n=fread(block,1,sizeof block,file)) text.append(block,n);
+        bool failed=ferror(file);
+        fclose(file);
+        if(failed) return;
+    } else if(GetFileAttributesW(settings)!=INVALID_FILE_ATTRIBUTES) return;
+    if(text.size()>1 && (text[0]=='\xff' || text[0]=='\xfe')) return; // UTF-16
+    auto merged=ini::merge(text,options);
+    if(merged==text) return;
+    // Replace in one step so a failed write cannot lose settings.
+    auto temporary=std::wstring(settings)+L".tmp";
+    auto file=_wfopen(temporary.c_str(),L"wb");
+    bool ok=file && fwrite(merged.data(),1,merged.size(),file)==merged.size();
+    if(file && fclose(file)) ok=false;
+    if(!ok || !MoveFileExW(temporary.c_str(),settings,MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)) {
+        DeleteFileW(temporary.c_str());
+        log("Cannot list options in Shrek2Widescreen.ini");
+    }
+}
 enum Setting { Mode, RefreshRate, Hud, Scale, Sharpness, TextLanguage, VoiceLanguage, Typeface, SkipMovies, SkipBook, SkipPuss,
                Sensitivity, PadLink, Extra, PadButton=Extra+advancedConfig::count };
 struct Choice : HudOption {
@@ -2098,6 +2162,7 @@ void start() {
     if (swprintf(logPath,MAX_PATH,L"%lsShrek2Widescreen.log",root)<0) return;
     log("Shrek2Widescreen ASI 4.0");
     if(swprintf(settings,MAX_PATH,L"%lsShrek2Widescreen.ini",root)<0) return;
+    listOptions();
     scale::load();
     display::load();
     wchar_t position[32];
@@ -2118,6 +2183,7 @@ void start() {
     if(tutorial::skip[0] && !branch(eng+0x11bbf4,tutorial::startupMap,6)) log("Intro movie hook failed");
     if(!bindings::install(eng,reinterpret_cast<Byte*>(core))) log("Input hook failed");
     else pad::install();
+    log(console::install(eng) ? "Console: editing, history and completion active" : "Console hook failed");
     tutorial::original=reinterpret_cast<tutorial::Localize>(reinterpret_cast<Byte*>(core)+0x4566);
     if(!branch(reinterpret_cast<Byte*>(core)+0x3f990,tutorial::localize,5)) log("Tutorial hook failed");
     if(language::load()) {

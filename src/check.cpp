@@ -2,6 +2,8 @@
 #include "hud.hpp"
 #include <cassert>
 #include "menu.hpp"
+#include "shell.hpp"
+#include "ini.hpp"
 #include <fstream>
 #include <cstdio>
 static void checkHud() {
@@ -63,8 +65,70 @@ static void checkMovies() {
     }
 }
 
+static void checkIni() {
+    std::vector<ini::Option> options{{"Video","Width","0","Size"},{"Video","Height","0",""},{"Game","Skip","1","Skip it"}};
+    auto fresh=ini::merge("",options);
+    assert(fresh=="[Video]\r\n; Size\r\nWidth=0\r\nHeight=0\r\n\r\n[Game]\r\n; Skip it\r\nSkip=1\r\n");
+    assert(ini::merge(fresh,options)==fresh);
+    // Values, other keys and own comments survive, whatever the case or line endings.
+    auto kept=ini::merge("[video]\nwidth = 2560\nOther=a=b\n\n[Advanced]\nInitialized=1\n[Game]\n; mine\nSkip=0",options);
+    assert(kept=="[video]\r\n; Size\r\nwidth = 2560\r\nOther=a=b\r\nHeight=0\r\n\r\n"
+                 "[Advanced]\r\nInitialized=1\r\n[Game]\r\n; mine\r\nSkip=0\r\n");
+    assert(ini::merge(kept,options)==kept);
+}
+
+static void checkShell() {
+    using namespace shell;
+    for(size_t i=1;i<std::size(commands);++i) // sorted and unique
+        assert(std::lexicographical_compare(commands[i-1].name,commands[i-1].name+wcslen(commands[i-1].name),
+            commands[i].name,commands[i].name+wcslen(commands[i].name),
+            [](wchar_t a,wchar_t b){ return std::towlower(a)<std::towlower(b); }));
+    Editor e;
+    e.arguments=[](const String& c) {
+        std::vector<Item> maps;
+        if(same(c,L"open")) for(auto m:{L"3_The_Hunt_Part1",L"3_The_Hunt_Part2",L"Credits"}) maps.push_back({m,L""});
+        return maps;
+    };
+    // Editing in the middle of the line.
+    e.insert(L"god"); e.key(Left); e.insert(L"x");
+    assert(e.line==L"goxd" && e.caret==3);
+    e.key(Backspace); e.key(Delete);
+    assert(e.line==L"go");
+    e.set(L"addcoins 10  "); e.key(KillWord);
+    assert(e.line==L"addcoins ");
+    e.key(WordLeft); assert(!e.caret);
+    e.key(KillEnd); assert(e.line.empty());
+    // A unique match completes with a space for its argument, whose usage is shown.
+    e.set(L"addco"); assert(e.suggestion()==L"ins");
+    e.key(Tab); assert(e.line==L"AddCoins " && e.items.empty() && e.hint()==L"<amount>");
+    // Several matches extend to the common prefix, then cycle. Escape restores.
+    e.set(L"open 3"); e.key(Tab);
+    assert(e.line==L"open 3_The_Hunt_Part" && e.items.size()==2);
+    e.key(Tab); assert(e.line==L"open 3_The_Hunt_Part1");
+    e.key(BackTab); assert(e.line==L"open 3_The_Hunt_Part2");
+    e.key(Escape); assert(e.line==L"open 3_The_Hunt_Part" && e.items.empty());
+    e.key(Tab); e.key(Tab); assert(e.key(Enter) && e.items.empty()); // accepts, does not run
+    assert(!e.key(Enter));                                           // runs
+    e.set(L"open 1 cred"); assert(e.candidates().empty());           // first argument only
+    e.set(L"god | open cred"); e.key(Tab); assert(e.line==L"god | open Credits");
+    e.set(L"zzz"); e.key(Tab); assert(e.line==L"zzz" && e.items.empty());
+    // History moves repeats to the end, suggests the newest and searches by content.
+    for(auto s:{L"open Credits",L"slomo 2",L"open Credits",L"  "}) { e.set(s); e.remember(); }
+    assert(e.history.size()==2 && e.history.back()==L"open Credits");
+    e.set(L"slo"); assert(e.suggestion()==L"mo 2");
+    e.key(WordRight); assert(e.line==L"slomo");
+    e.key(End); assert(e.line==L"slomo 2");
+    e.set(L"cred"); e.key(Up); assert(e.line==L"open Credits");
+    e.key(Up); assert(e.line==L"open Credits");
+    e.key(Down); assert(e.line==L"cred");
+    e.set(L""); e.key(Up); e.key(Up); assert(e.line==L"slomo 2");
+    e.key(Down); e.key(Down); assert(e.line.empty());
+}
+
 int main(int argc,char** argv) {
     checkHud();
+    checkShell();
+    checkIni();
     checkMovies();
     if (argc != 2) return 2;
     std::ifstream in(argv[1],std::ios::binary);

@@ -52,6 +52,10 @@ Existing Russian packs need no reimport. The plugin skips the 78 English-only ID
 
 **Game → Advanced → Font** (Игра → Дополнительно → Шрифт) changes immediately. **Automatic** uses original lettering for English and the Russian edition's Tahoma Bold for Russian. **Russian** selects Tahoma Bold regardless of language. Russian text with either of these choices uses the Russian loading and saving artwork. **Original** uses the game's English lettering and a hand-drawn Cyrillic companion, with a heavier weight for menus only. No system font installation is needed.
 
+## Settings file
+
+`System/Shrek2Widescreen.ini` lists every plugin option with a comment. On launch the plugin adds missing options with their defaults and leaves your values alone. Edit it with the game closed. Graphics quality, sound and mouse settings belong to the game and stay in `game.ini` and `User.ini` under `Documents/Shrek 2`.
+
 ## Presets and advanced settings
 
 Back up `Documents/Shrek 2/game.ini` and `User.ini` before first use. Newly generated profiles start on High. The plugin preserves non-stock entries on existing profiles. Original System templates and save files are left alone by the ASI.
@@ -164,6 +168,12 @@ The change takes effect immediately and saves to `System/Shrek2Widescreen.ini`. 
 - The Direct3D menu checks 43 candidate sizes against the device and color depth. Software mode retains the original list. The legacy MaxResWidth clamp is skipped.
 - The perspective camera keeps the original vertical framing and expands the horizontal view. The book and menu controls remain centered. The cursor moves across the full display.
 - Remap **Console** under **Options → Game**. It starts on your existing console key or Tab if available. Reset restores Tab. The prompt starts at the left edge and uses the full screen width.
+- The console edits, completes and remembers commands. Recognized commands turn blue and unknown ones red.
+  - **Tab** completes commands, map names for `open` and event names from the current level for `causeevent`. With several matches it opens a list: **Tab**, **Shift+Tab**, **Up** and **Down** choose, **Enter** accepts and **Escape** closes it.
+  - A dimmed suggestion comes from your history or the command list. **Right** or **End** accepts it, **Ctrl+Right** accepts one word.
+  - **Up** and **Down** search history for what you typed. The last 500 commands are kept in `System/Shrek2Widescreen.history`.
+  - **Left**, **Right**, **Home**, **End**, **Delete** and **Ctrl+Left/Right** move and edit. **Ctrl+W**, **Ctrl+U** and **Ctrl+K** delete a word, to the start and to the end. **Ctrl+C** copies the line and **Ctrl+V** pastes.
+  - **Escape** closes the list, then clears the line, then closes the console.
 - Focused sliders check bounds before consuming another control's mouse release. Dragging remains available. Back and Escape use the same return action, with the duplicate front-end sound removed.
 - Wanted posters stay centered both during gameplay and when opened from the pause menu. The hover frame and click area cover the full display, including both side margins. Potion menu shading also reaches the edges. The FGM Drive Thru uses the potion menu’s translucent shading on both sides. The shop artwork, inventory and buttons stay centered.
 - Direct3D movies scale to screen height with their original aspect ratio. A 4:3 video on a widescreen display has black side bars. Any letterboxing in the video itself remains visible. With d3d8to9, the GPU enlarges decoded frames from movie resolution. The log reports D3D9 StretchRect on success. A CPU fallback remains for unsupported surfaces.

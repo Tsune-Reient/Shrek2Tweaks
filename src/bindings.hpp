@@ -64,15 +64,20 @@ KeyEvent keyEvent;
 int __fastcall routeKey(Byte* master,void*,int key,int action,float delta) {
     auto console=*reinterpret_cast<Byte**>(master+52);
     auto vp=display::viewportPtr;
+    // The script handles Escape on release too, clearing and closing in one tap.
+    if(key==VK_ESCAPE && action!=1 && ::console::typing(console)) return 1;
     if(action!=1 || !console || !vp || key<=0 || key>=255)
         return keyEvent(master,key,action,delta);
+    // While typing, the key bound to Type is an ordinary character.
+    const bool typing=::console::typing(console);
+    if(typing && ::console::press(console,key)) return 1;
     auto input=*reinterpret_cast<Byte**>(vp+0x70);
     if(!input) return keyEvent(master,key,action,delta);
     Byte saved=console[56];
     // The draw hook can retain the last visible page after the stack closes.
     auto gui=*reinterpret_cast<Byte**>(vp+56);
     bool menu=gui && *reinterpret_cast<int*>(gui+0x54)>0;
-    console[56]=!menu && !_wcsicmp(command(input,key),L"Type") ? key : 0;
+    console[56]=!menu && !typing && !_wcsicmp(command(input,key),L"Type") ? key : 0;
     int handled=keyEvent(master,key,action,delta);
     console[56]=saved;
     return handled;
