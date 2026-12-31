@@ -63,7 +63,7 @@ Text caption(Text value) {
         {L"ADVANCED",L"ДОПОЛНИТЕЛЬНО"},
         {L"SKIP INTRO MOVIES",L"ПРОПУСК ЗАСТАВОК"},
         {L"SKIP BOOK INTRO",L"ПРОПУСК АНИМАЦИИ КНИГИ"},
-        {L"SKIP PUSS PAUSES",L"КОТ БЕЗ ПАУЗ"},
+        {L"IMPROVED PUSS BOOTS",L"УЛУЧШЕННЫЙ КОТ"},
         {L"ADVANCED VIDEO",L"ВИДЕО"},
         {L"ADVANCED GAME",L"ИГРА"},
         {L"ADVANCED SOUND",L"ЗВУК"},
@@ -118,7 +118,7 @@ Text optionHint(Text title) {
         {L"GAMEPAD",L"Change gameplay button bindings",L"Измените назначение кнопок геймпада"},
         {L"SKIP INTRO MOVIES",L"Skip the opening movies when the game starts",L"Пропускайте видеоролики при запуске игры"},
         {L"SKIP BOOK INTRO",L"Skip the camera flight to the menu book",L"Пропускайте полёт камеры к книге меню"},
-        {L"SKIP PUSS PAUSES",L"Puss fights without stopping between moves and at double speed",L"Кот сражается без остановок и вдвое быстрее"},
+        {L"IMPROVED PUSS BOOTS",L"Puss fights without stopping between moves and at double speed",L"Кот сражается без остановок и вдвое быстрее"},
         {L"EAX",L"Enable environmental audio effects",L"Включите звуковые эффекты окружения"},
         {L"3D SOUND",L"Enable positional sound effects",L"Включите объёмные звуковые эффекты"}
     };

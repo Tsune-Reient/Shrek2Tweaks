@@ -1,8 +1,9 @@
 #pragma once
 
-// Game > Advanced > Skip Puss Pauses. menu::build puts the stock and the fast
+// Game > Advanced > Improved Puss Boots. menu::build puts the stock and the fast
 // version of two BossPib states in one script, behind a jump that this flips.
 namespace puss {
+bool improved=true;
 void apply() {
     if(!findObject) return;
     for(auto& s:menu::pussSwitches) {
@@ -10,13 +11,19 @@ void apply() {
         auto code=state ? *reinterpret_cast<Byte**>(state+0x4c) : nullptr;
         auto target=code ? reinterpret_cast<unsigned short*>(code+s.at+1) : nullptr;
         if(!target || code[s.at]!=6 || (*target!=s.fast && *target!=s.stock)) { log("Puss boss: switch not found"); return; }
-        *target=tutorial::skip[2] ? s.fast : s.stock;
+        *target=improved ? s.fast : s.stock;
     }
-    log(tutorial::skip[2] ? "Puss boss: fast" : "Puss boss: original pacing");
+    log(improved ? "Puss boss: fast" : "Puss boss: original pacing");
+}
+void load() { improved=GetPrivateProfileIntW(L"Game",L"ImprovedPuss",1,settings)!=0; }
+void select(bool on) {
+    if(!WritePrivateProfileStringW(L"Game",L"ImprovedPuss",on?L"1":L"0",settings)) { log("Unable to save Improved Puss Boots"); return; }
+    improved=on;
+    apply();
 }
 // Taunts keep their speed to match the speech, and so does his defeat.
 bool fast(Byte* actor) {
-    if(!tutorial::skip[2] || !objectClass || !materialName || wcscmp(materialName(objectClass(actor)),L"BossPib")) return false;
+    if(!improved || !objectClass || !materialName || wcscmp(materialName(objectClass(actor)),L"BossPib")) return false;
     auto frame=*reinterpret_cast<Byte**>(actor+0xc);
     auto node=frame ? *reinterpret_cast<Byte**>(frame+0x1c) : nullptr;
     if(!node) return false;

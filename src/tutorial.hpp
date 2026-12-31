@@ -3,8 +3,8 @@ namespace tutorial {
 using Text=const wchar_t*;
 using Localize=Text (__cdecl *)(Text,Text,Text,Text,int);
 Localize original;
-constexpr Text keysIntro[]={L"SkipIntroMovies",L"SkipBookIntro",L"SkipPussPauses"};
-bool skip[3]; // only the last one defaults to On
+constexpr Text keysIntro[]={L"SkipIntroMovies",L"SkipBookIntro"};
+bool skip[2];
 // UGameEngine::Init only reads DefaultLocalMap here when no map was specified.
 Text __fastcall startupMap(const FStringView* map) {
     auto name=map->size?map->data:L"";
