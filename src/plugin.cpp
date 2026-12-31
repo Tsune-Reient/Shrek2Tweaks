@@ -1115,7 +1115,7 @@ struct HudOption {
 
 #include "gamepad.hpp"
 #include "tutorial.hpp"
-enum Setting { Mode, RefreshRate, Hud, Scale, Sharpness, TextLanguage, VoiceLanguage, Typeface, SkipMovies, SkipBook,
+enum Setting { Mode, RefreshRate, Hud, Scale, Sharpness, TextLanguage, VoiceLanguage, Typeface, SkipMovies, SkipBook, SkipPuss,
                Sensitivity, PadLink, Extra, PadButton=Extra+advancedConfig::count };
 struct Choice : HudOption {
     int setting;
@@ -1132,7 +1132,7 @@ struct Choice : HudOption {
         if(setting==TextLanguage) return language::text.selected;
         if(setting==VoiceLanguage) return language::voice.selected;
         if(setting==Typeface) return language::fontIndex;
-        if(setting==SkipMovies || setting==SkipBook) return tutorial::skip[setting-SkipMovies];
+        if(setting>=SkipMovies && setting<=SkipPuss) return tutorial::skip[setting-SkipMovies];
         if(setting==Mode) return display::mode;
         if(setting==RefreshRate) return display::rateIndex();
         if(setting==Hud) return edges ? 0 : 1;
@@ -1154,11 +1154,11 @@ struct Choice : HudOption {
         }
         else if(setting==TextLanguage) { language::text.select(item); language::loadFont(); }
         else if(setting==VoiceLanguage) language::voice.select(item);
-        else if(setting==SkipMovies || setting==SkipBook) {
+        else if(setting>=SkipMovies && setting<=SkipPuss) {
             int i=setting-SkipMovies;
             if(WritePrivateProfileStringW(L"Game",tutorial::keysIntro[i],item?L"1":L"0",settings))
                 tutorial::skip[i]=item;
-            else log("Unable to save intro setting");
+            else log("Unable to save skip setting");
         }
         else if(setting==Typeface) {
             if(WritePrivateProfileStringW(L"Language",L"Font",language::fonts[item],settings))
@@ -1280,7 +1280,7 @@ struct Choice : HudOption {
 };
 Choice modeButton{Mode},rateButton{RefreshRate},option{Hud},renderOption{Scale},sharpOption{Sharpness};
 Choice textLanguage{TextLanguage},voiceLanguage{VoiceLanguage},typeface{Typeface};
-Choice skipMovies{SkipMovies},skipBook{SkipBook};
+Choice skipMovies{SkipMovies},skipBook{SkipBook},skipPuss{SkipPuss};
 Choice extra[advancedConfig::count];
 Choice sensitivity{Sensitivity},padLink{PadLink},padButtons[std::size(pad::buttons)];
 std::vector<Choice*> choices;
@@ -1315,6 +1315,8 @@ void showPage(Page page) {
         skipBook.setCount(2);
         choices.push_back(&skipMovies);
         choices.push_back(&skipBook);
+        skipPuss.setCount(2);
+        choices.push_back(&skipPuss);
         sensitivity.setCount(10);
         choices.push_back(&sensitivity);
         choices.push_back(&padLink);
@@ -1736,8 +1738,8 @@ drawAdvanced(Byte* controller,Byte* canvas) {
         c->h=height*.037f;
         c->x=width*(slot%2 ? .511f : .2609f);
         int row=slot/2;
-        // Keep the fifth video row above the book's restart notice.
-        if(activePage==Video && row>1) c->y=height*(.451f+.093f*(row-1));
+        // Keep a fifth row above the book's restart notice.
+        if(row>1 && (activePage==Video || (activePage==Controls && choices.size()>8))) c->y=height*(.451f+.093f*(row-1));
         else c->y=height*(activePage==Gamepad ? .312f+.083f*row : .338f+.113f*row);
         c->inset=height/120.f;
         c->line=height*.025f;
@@ -1762,7 +1764,7 @@ drawAdvanced(Byte* controller,Byte* canvas) {
         else if(r.setting==Typeface) name=language::fonts[item];
         else if(r.setting==TextLanguage || r.setting==VoiceLanguage)
             name=language::packs[item].name.c_str();
-        else if(r.setting==SkipMovies || r.setting==SkipBook) name=item?L"On":L"Off";
+        else if(r.setting>=SkipMovies && r.setting<=SkipPuss) name=item?L"On":L"Off";
         else if(r.setting==Sensitivity) swprintf(value,48,L"%d%%",(item+1)*25);
         else if(r.setting==Sharpness) swprintf(value,48,L"%d%%",item*10);
         else if(r.setting>=PadButton) name=pad::labels[item];
@@ -1794,7 +1796,7 @@ drawAdvanced(Byte* controller,Byte* canvas) {
         else drawCaption(style,canvas,0,r.x+body*.035f,top,body*.965f,line,0,name);
     };
     constexpr Text titles[]={L"DISPLAY MODE",L"REFRESH RATE",L"HUD POSITION",L"RENDER SCALE",L"SHARPNESS",
-                             L"TEXT LANGUAGE",L"VOICE LANGUAGE",L"FONT",L"SKIP INTRO MOVIES",L"SKIP BOOK INTRO",L"GAMEPAD SENSITIVITY"};
+                             L"TEXT LANGUAGE",L"VOICE LANGUAGE",L"FONT",L"SKIP INTRO MOVIES",L"SKIP BOOK INTRO",L"SKIP PUSS PAUSES",L"GAMEPAD SENSITIVITY"};
     Text hint=nullptr;
     for(auto c:choices) {
         auto& r=*c;
@@ -2101,17 +2103,18 @@ void start() {
     wchar_t position[32];
     GetPrivateProfileStringW(L"HUD",L"Position",L"Screen Edges",position,32,settings);
     edges=_wcsicmp(position,L"Centered")!=0;
+    for(int i=0;i<3;++i) tutorial::skip[i]=GetPrivateProfileIntW(L"Game",tutorial::keysIntro[i],i==2,settings)!=0;
     if (!verify(L"Core.dll","88900e10c884dde432e0c7216a81f928a608eabdae4194d7eeaaa2cfaf58884e") ||
         !verify(L"Engine.dll","977a1595276bc87836c03f489391b98b3a4b612ba50d5e243b560365ad397b85") ||
         !verify(L"GUI.dll","8a964d576f315ddc6a3bbcf4b86d44c36a7d86ae70a350f7bf78a75f38fe7e08") ||
         !verify(L"D3DDrv.dll","5ff643295ef507e399ccd4c886f9f36928f7ea43d815c58004176aa557706c61") ||
         !verify(L"SHGame.u","ddc28e6c44acb65b362633cc6fd554438f89703d92a95cfcd2956fe948fcbf3f",true) ||
-        !menu::build(package)) {
+        !menu::build(package,tutorial::skip[2])) {
         log("Unsupported files. Restore original KnowWonder game files.");
         return;
     }
+    log(tutorial::skip[2] ? "Puss boss: pauses skipped" : "Puss boss: original pacing");
     advancedConfig::load();
-    for(int i=0;i<2;++i) tutorial::skip[i]=GetPrivateProfileIntW(L"Game",tutorial::keysIntro[i],0,settings)!=0;
     if(tutorial::skip[0] && !branch(eng+0x11bbf4,tutorial::startupMap,6)) log("Intro movie hook failed");
     if(!bindings::install(eng,reinterpret_cast<Byte*>(core))) log("Input hook failed");
     else pad::install();

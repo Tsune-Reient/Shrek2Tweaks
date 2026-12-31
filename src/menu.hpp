@@ -33,7 +33,7 @@ inline void put(Image& d, size_t pos, uint32_t v) {
     std::memcpy(&d[pos], &v, 4);
 }
 
-inline bool build(Image& d) {
+inline bool build(Image& d,bool skipPussPauses=true) {
     if (d.size() != stockSize) return false;
     constexpr unsigned imports = 0x2bba63, exports = 0x2c0623;
     // Mark the WinLeft literals in both PosterBtn InitComponent scripts.
@@ -279,6 +279,25 @@ inline bool build(Image& d) {
         !saveStyle(0xd2470,2033,0x48,0xd2baf,0xd2be0,0xacb,true,setSave))
         return false;
 
+    // BossPib.StateIdle: Puss played a whole idle animation between moves.
+    // if (PlayerHeroActor.aBoss != None) Sleep(0.01); else FinishAnim();
+    // Outside the fight WhatToDo re-enters this state, so it must still wait.
+    Image pussIdle;
+    if(skipPussPauses) {
+        start=objects.size();
+        objects.insert(objects.end(),d.begin()+0xbb477,d.begin()+0xbb53a);
+        put(objects,start+19,0xf8+48); // expanded script length
+        objects.insert(objects.end(),{7,9,1});
+        objects.insert(objects.end(),d.begin()+0xbb4b3,d.begin()+0xbb4c7); // aBoss != None
+        objects.insert(objects.end(),{0x61,0,0x1e,0x0a,0xd7,0x23,0x3c,0x16, 6,12,1});
+        objects.insert(objects.end(),d.begin()+0xbb53a,d.begin()+0xbb53d); // FinishAnim
+        objects.insert(objects.end(),{11,11,11}); // keep the label table aligned
+        objects.insert(objects.end(),d.begin()+0xbb53d,d.begin()+0xbb564);
+        put(objects,objects.size()-6,0x20000+0xe8+48); // label table offset, StateFlags
+        index(pussIdle,objects.size()-start);
+        index(pussIdle,imports+start);
+    }
+
     // Replace from the end so earlier package offsets stay valid.
     auto replace = [&](size_t pos,const Image& v,size_t bytes=5) {
         d.erase(d.begin()+pos,d.begin()+pos+bytes);
@@ -289,6 +308,7 @@ inline bool build(Image& d) {
     replace(0x2e12a8,setSave);
     replace(0x2e1297,revertSave);
     replace(0x2e113a,init);
+    if(skipPussPauses) replace(0x2dffd1,pussIdle);
     replace(0x2dadc3,book,4);
     replace(0x2d9908,jump,4);
     replace(0x2c4179,panel);

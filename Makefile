@@ -22,7 +22,7 @@ build/check: src/check.cpp src/menu.hpp src/poster.h src/hud.hpp src/movie.hpp |
 
 test: build/check all
 	@test -n "$(SYSTEM)"
-	@build/check "$(SYSTEM)/SHGame.u" | sha256sum | grep '^40780f7dbd6010aac50e324ba0ef2fbaaa770855630eabd2ea8915d3a7a26d33 '
+	@build/check "$(SYSTEM)/SHGame.u" | sha256sum | grep '^47fd7f226506f31712447db3a4dce28aa4c0f0e561bd408cf1bc23498172aea8 '
 	@llvm-readobj --coff-exports build/Shrek2Widescreen.asi | grep 'Name: InitializeASI'
 .PHONY: all test
 

@@ -561,6 +561,11 @@ static void checkMenu() {
     skipMovies.select(1);
     skipBook.select(0);
     assert(GetPrivateProfileIntW(L"Game",L"SkipIntroMovies",0,settings)==1 && !skipBook.selected());
+    assert(choices.size()==9 && indexOf(&skipPuss)>=0);
+    skipPuss.select(1);
+    assert(GetPrivateProfileIntW(L"Game",L"SkipPussPauses",0,settings)==1 && skipPuss.selected());
+    skipPuss.select(0);
+    assert(GetPrivateProfileIntW(L"Game",L"SkipPussPauses",1,settings)==0 && !skipPuss.selected());
     FStringView map{L"SH2_Preamble.unr",17,17};
     assert(!wcscmp(tutorial::startupMap(&map),L"Book_FrontEnd.unr"));
     map.data=L"1_Shreks_Swamp.unr";
