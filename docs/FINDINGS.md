@@ -586,7 +586,7 @@ sha256sum build/Shrek2Widescreen.asi "$SYSTEM/Shrek2Widescreen.asi"
 unzip -p Shrek2-Widescreen.zip Shrek2Widescreen.asi | sha256sum
 ```
 
-- `make test` runs `src/check.cpp` against stock SHGame.u, checks both poster property references and tags, exercises HUD classification and movie pixel conversion, compares the generated image to SHA-256 `40780f7dbd6010aac50e324ba0ef2fbaaa770855630eabd2ea8915d3a7a26d33` and checks the ASI export. Review package changes before updating that digest. The six-file compatibility check runs at game startup.
+- `make test` runs `src/check.cpp` against stock SHGame.u, checks both poster property references and tags, exercises HUD classification and movie pixel conversion, compares the generated image to SHA-256 `7eaa23d258f4ce6423283adfefc57d0de1a04e8dabef79250256547b9d0c0ea6` and checks the ASI export. Review package changes before updating that digest. The six-file compatibility check runs at game startup.
 - `make test-layout` separately runs `src/check_layout.cpp` in Wine. It exercises the real x86 button and mouse hooks with synthetic objects. The seven resolutions in the table cover poster bounds and horizontal input only.
 - `make test-close` runs the Wine viewport message and five-second timeout checks. The simulated stall returns the low byte of ERROR_TIMEOUT.
 - `make test-scale` uses simulated GUI objects and a real Direct3D 9 device under Wine. It covers selection, scroll limits, dragging, paging, dismissal, INI persistence, offscreen targets, pixel readback, reset and release. In-game screenshots are a separate check on fonts, artwork and draw order.
@@ -605,3 +605,7 @@ unzip -p Shrek2-Widescreen.zip Shrek2Widescreen.asi | sha256sum
 ### Save-menu corrections (2026-12-31)
 
 See [SAVE-MENU-FIXES-2026-12-31.md](SAVE-MENU-FIXES-2026-12-31.md) for the numbered Russian delete prompt and slot-six native hover/pressed material restoration, with isolated menu and full native regression evidence.
+
+### Playable Puss jump attacks (2026-12-31)
+
+See [landing cleanup](PIB-AIR-ATTACK-2026-12-31.md) and [consecutive impacts](PIB-CHAIN-ATTACK-2026-12-31.md) for the narrow stock script and damage-hook changes, 60/720 FPS evidence, and remaining gameplay/save verification. The boss save-position repair and cheat restoration are retained.

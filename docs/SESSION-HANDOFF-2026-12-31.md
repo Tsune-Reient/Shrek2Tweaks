@@ -1,6 +1,6 @@
 # Shrek 2 — verified development checkpoint, 31 December 2026
 
-**Current baseline:** 4.0 development revision, normal-game and project ASI SHA-256 `77ab292877a2bfcec95a5619612e8e8a6a10c4951634988e3c1ec3462c5f45c9`. Installed 19:11 MSK after game closure, prior installed hash `0c4cca43…` backed up. No changes to saves, original packages, or alternate installations. This supersedes the December 30 handoff and earlier audit deployment snapshots. Runtime and source archives are rebuilt from this source.
+**Current baseline:** 83d7441 plus the playable Puss jump fixes. Ordinary-function landing cleanup and opt-out chain damage are integrated with rootBrz’s boss save repair and cheat restoration. Earlier installation hashes are historical; check the current release artifact before deploying.
 
 ## Validated fixes and coverage
 
@@ -21,3 +21,7 @@ Full native suite (menu package/HUD/movie, layout, scaling, close timing, and na
 ## Continuation method
 
 Use actual native Engine/KWGame/SHGame/Core code paths, same initial state and elapsed time, compare 60/high/mixed FPS, inspect first divergent branch and timing semantics. Keep user game and saves separate from scratch diagnostics. Do not copy MTX offsets/patches; only adopt its methodology. Document exact addresses, tests, results and unresolved behavior in findings and local IDBs. Build fresh from committed source; verify artifact hash and regression suite. No original retail asset, IDB, scratch recording, personal saves or diagnostic binary should be committed. See [FINDINGS](FINDINGS.md) for historical details, [README](README.md) for build/install instructions.
+
+## Playable Puss follow-up
+
+The stock lethal air-attack early exit left temporary attack landing names active. Both ordinary JumpOffPawn overrides restore the class-default landing names. Optional consecutive eligible enemy kills preserve the native base-contact damage path and stock bounce. See [landing tests](PIB-AIR-ATTACK-2026-12-31.md) and [chain tests](PIB-CHAIN-ATTACK-2026-12-31.md). Full native suite passed; controlled 60/720 FPS chain tests passed; live campaign and cross-build save tests remain pending. Do not edit paused state-code offsets (see [SCRIPT-EDITING](SCRIPT-EDITING.md)).

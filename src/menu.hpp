@@ -280,11 +280,40 @@ inline bool build(Image& d) {
         !saveStyle(0xd2470,2033,0x48,0xd2baf,0xd2be0,0xacb,true,setSave))
         return false;
 
+    // Air attacks replace both LandAnims with attack-ending animations.
+    // The animation notifications restore the class defaults, but a
+    // JumpOffPawn can leave either air-attack state for Idle first.
+    // Preserve the actual bounce, restoring only the two temporary names.
+    const Image restoreLand = {0x0f,0x1a,0x25,0x01,0xdd,0x02,0x1a,0x25,0x02,0xdd,0x02,
+                               0x0f,0x1a,0x26,0x01,0xdd,0x02,0x1a,0x26,0x02,0xdd,0x02};
+    if(std::memcmp(d.data()+0x2658c3,restoreLand.data(),restoreLand.size()) ||
+       std::memcmp(d.data()+0x268d78,restoreLand.data(),restoreLand.size()))
+        return false;
+    auto airExit=[&](unsigned offset,unsigned size,unsigned header,Image& entry) {
+        const Image stock={0x1c,0xd4,0x05,0x16,0x71,0x21,0x59,0x01,0x16,0x04,0x0b};
+        uint32_t length;
+        std::memcpy(&length,d.data()+offset+header-4,4);
+        if(length!=15 || std::memcmp(d.data()+offset+header,stock.data(),stock.size())) return false;
+        start=objects.size();
+        objects.insert(objects.end(),d.begin()+offset,d.begin()+offset+header+4);
+        put(objects,start+header-4,15+30); // two expanded LandAnims assignments
+        objects.insert(objects.end(),restoreLand.begin(),restoreLand.end());
+        objects.insert(objects.end(),d.begin()+offset+header+4,d.begin()+offset+size);
+        index(entry,objects.size()-start);
+        index(entry,imports+start);
+        return true;
+    };
+    Image startAirExit,continueAirExit;
+    if(!airExit(0x2712de,41,23,startAirExit) ||
+       !airExit(0x27151b,40,22,continueAirExit)) return false;
+
     // Replace from the end so earlier package offsets stay valid.
     auto replace = [&](size_t pos,const Image& v,size_t bytes=5) {
         d.erase(d.begin()+pos,d.begin()+pos+bytes);
         d.insert(d.begin()+pos,v.begin(),v.end());
     };
+    replace(0x2f463a,continueAirExit);
+    replace(0x2f44e1,startAirExit);
     replace(0x2f271a,handler);
     replace(0x2f14ce,frontHandler);
     replace(0x2e12a8,setSave);

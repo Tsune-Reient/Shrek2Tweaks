@@ -3,7 +3,7 @@ FLAGS = -std=c++17 -Wall -Wextra -O2
 all: build/Shrek2Widescreen.asi
 
 build/Shrek2Widescreen.asi build/check-layout.exe build/check-scale.exe: src/saves.hpp src/art.hpp src/dialogue.hpp src/english_only.inc src/gamepad.hpp src/camera.hpp
-build/Shrek2Widescreen.asi build/check-layout.exe build/check-scale.exe: src/world.hpp src/factory.hpp src/cheats.hpp src/console.hpp src/console_format.hpp src/console_output.hpp src/console_history.hpp src/console_view.hpp src/completion.hpp src/options.hpp src/shell.hpp src/commands.hpp src/ini.hpp src/engine.hpp src/puss.hpp
+build/Shrek2Widescreen.asi build/check-layout.exe build/check-scale.exe: src/world.hpp src/factory.hpp src/cheats.hpp src/chainattack.hpp src/console.hpp src/console_format.hpp src/console_output.hpp src/console_history.hpp src/console_view.hpp src/completion.hpp src/options.hpp src/shell.hpp src/commands.hpp src/ini.hpp src/engine.hpp src/puss.hpp
 
 build:
 	mkdir -p build
@@ -22,7 +22,7 @@ build/check: src/console_format.hpp src/ini.hpp src/shell.hpp src/commands.hpp s
 
 test: build/check all
 	@test -n "$(SYSTEM)"
-	@build/check "$(SYSTEM)/SHGame.u" | sha256sum | grep '^40780f7dbd6010aac50e324ba0ef2fbaaa770855630eabd2ea8915d3a7a26d33 '
+	@build/check "$(SYSTEM)/SHGame.u" | sha256sum | grep '^7eaa23d258f4ce6423283adfefc57d0de1a04e8dabef79250256547b9d0c0ea6 '
 	@llvm-readobj --coff-exports build/Shrek2Widescreen.asi | grep 'Name: InitializeASI'
 .PHONY: all test
 

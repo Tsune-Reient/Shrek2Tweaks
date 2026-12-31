@@ -1006,6 +1006,7 @@ bool install(Rand* natives) {
 
 #include "factory.hpp"
 #include "cheats.hpp"
+#include "chainattack.hpp"
 namespace pad { void tick(float); }
 namespace tutorial { void repairSkippedAction(); }
 namespace bindings { void consoleKey(Byte*); }
@@ -1019,6 +1020,7 @@ void __fastcall tickWorld(Byte* level,LevelTick* table,float elapsed) {
     cameraInput::beginFrame(actors[0]!=lastInfo);
     if(actors[0]!=lastInfo) {
         geyser::resetLevel();
+        chainAttack::chained=false;
         lastInfo=actors[0];
         camera::pending=true;
         bindings::consoleKey(display::viewportPtr);
@@ -1038,7 +1040,9 @@ void __fastcall tickWorld(Byte* level,LevelTick* table,float elapsed) {
     }
     pad::tick(elapsed);
     dialogue::elapsed=elapsed;
+    chainAttack::updatePlayer();
     table[0x74/4](level,2,elapsed);
+    chainAttack::updatePlayer();
     if(findObject) tutorial::repairSkippedAction();
     camera::afterTick(display::viewportPtr);
 }
@@ -1100,6 +1104,10 @@ bool engine(Byte* b) {
         if(!camera::install(natives)) log("Camera hook failed");
         if(!geyser::install(natives)) log("Geyser damage grace hook failed");
         if(!cameraInput::install(natives)) log("Camera fractional input hook failed");
+        if(GetPrivateProfileIntW(L"Game",L"ChainJumpAttack",1,settings)) {
+            if(chainAttack::install(natives,core)) log("Puss chain attack: enabled");
+            else log("Puss chain attack hook unavailable");
+        }
         originalRand=natives[0xa7];
         DWORD hook=DWORD(blinkRand);
         if(!writeBytes(natives+0xa7,&hook,4)) log("Blink hook failed");
