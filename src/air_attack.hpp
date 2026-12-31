@@ -21,6 +21,16 @@ bool isInState(const ue::Object* pawn,const wchar_t* name) {
 bool isAttacking(const ue::Object* pawn) {
     return isInState(pawn,L"stateStartAirAttack") || isInState(pawn,L"stateContinueAirAttack");
 }
+// Only the currently possessed hero, never an NPC of a playable class.
+bool isPlayerHero(const ue::Object* pawn) {
+    auto viewport=ue::viewport();
+    return pawn && viewport && viewport->player &&
+        reinterpret_cast<const ue::Object*>(viewport->player->pawn)==pawn &&
+        ue::isA(pawn,L"SHGame.ShHeroPawn");
+}
+void resetIfNotPlayer() {
+    if(chainingHero && !isPlayerHero(chainingHero)) chainingHero=nullptr;
+}
 bool isCreature(const ue::Object* actor) {
     return ue::isA(actor,L"SHGame.ShEnemyCreature");
 }
@@ -41,18 +51,12 @@ void restoreLandingAnimations(ue::Object* pawn) {
     if(current && original) *current=*original;
 }
 
-bool continueChain(ue::Object* hero,ue::Object* enemy) {
-    if(isCreature(enemy)) weaken(enemy);
-    if(!isInState(hero,L"StateIdle")) return false;
-    ue::enterState(hero,L"SHGame.ShHeroPawn.stateContinueAirAttack");
-    return true;
-}
 bool landOn(ue::Object* hero,ue::Object* target) {
     if(!isEnemy(target)) {
         chainingHero=nullptr;
         return false;
     }
-    if(chainingHero==hero) return continueChain(hero,target);
+    if(chainingHero==hero) return isInState(hero,L"StateIdle");
     if(isAttacking(hero)) chainingHero=hero;
     return false;
 }
@@ -63,8 +67,15 @@ Event baseChange;
 void __fastcall __attribute__((force_align_arg_pointer))
 onBaseChange(ue::Object* pawn,void*,ScriptFrame* frame,void* result) {
     auto target=reinterpret_cast<ue::Actor*>(pawn)->base;
-    bool isLanding=chains && target && ue::isA(pawn,L"SHGame.PIB");
+    resetIfNotPlayer();
+    bool isLanding=chains && target && isPlayerHero(pawn);
     bool isChained=isLanding && landOn(pawn,target);
+    if(isChained) {
+        ue::enterState(pawn,L"SHGame.ShHeroPawn.stateContinueAirAttack");
+        isChained=isAttacking(pawn);
+        if(!isChained) chainingHero=nullptr;
+        else if(isCreature(target)) weaken(target);
+    }
     bool wasAttacking=isAttacking(pawn);
     baseChange(pawn,frame,result);
     if(isChained && isAttacking(pawn)) ue::enterState(pawn,L"SHGame.ShHeroPawn.StateIdle");

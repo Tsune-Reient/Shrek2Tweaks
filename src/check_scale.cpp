@@ -20,9 +20,9 @@ static void __thiscall caption(void*,void*,int state,float,float y,float,float,i
     if(!wcsncmp(s,L"x",1) || !wcscmp(s,L"ADVANCED")) wcscpy(label,s);
 }
 
-static ue::Class puppetClass,ratClass,elfClass,bossClass,groundClass;
+static ue::Class heroClass,puppetClass,shrekClass,shrekHumanClass,donkeyClass,ratClass,elfClass,bossClass,groundClass;
 static void* __cdecl findPuppet(void*,void*,const wchar_t* path,int) {
-    if(!wcscmp(path,L"SHGame.PIB")) return &puppetClass;
+    if(!wcscmp(path,L"SHGame.ShHeroPawn")) return &heroClass;
     if(!wcscmp(path,L"SHGame.ShEnemyCreature")) return &ratClass;
     if(!wcscmp(path,L"SHGame.ShEnemy")) return &elfClass;
     if(!wcscmp(path,L"SHGame.EnemyBoss")) return &bossClass;
@@ -37,11 +37,28 @@ static void checkAirAttackChain() {
     findObject=reinterpret_cast<FindObject>(reinterpret_cast<void*>(findPuppet));
     materialName=puppetName;
     bossClass.state.base.field.super=&elfClass.state.base.field;
+    for(auto cls:{&puppetClass,&shrekClass,&shrekHumanClass,&donkeyClass}) cls->state.base.field.super=&heroClass.state.base.field;
     ue::State state{};
     ue::StateFrame frame{};
     frame.state=&state;
     ue::Object hero{},rat{},elf{},boss{},ground{};
     hero.stateFrame=&frame;
+    hero.objectClass=&puppetClass;
+    auto oldViewport=display::viewportPtr;
+    ue::Viewport viewport{};
+    ue::PlayerController controller{};
+    viewport.player=&controller;
+    display::viewportPtr=reinterpret_cast<Byte*>(&viewport);
+    controller.pawn=reinterpret_cast<ue::Pawn*>(&hero);
+    for(auto cls:{&puppetClass,&shrekClass,&shrekHumanClass,&donkeyClass}) {
+        hero.objectClass=cls;
+        assert(airAttack::isPlayerHero(&hero));
+    }
+    ue::Object npc{};
+    npc.objectClass=&shrekClass;
+    assert(!airAttack::isPlayerHero(&npc));
+    hero.objectClass=&groundClass;
+    assert(!airAttack::isPlayerHero(&hero));
     hero.objectClass=&puppetClass;
     rat.objectClass=&ratClass;
     elf.objectClass=&elfClass;
@@ -61,6 +78,14 @@ static void checkAirAttackChain() {
     airAttack::landOn(&hero,&rat);
     isAttacking=0;
     assert(!airAttack::landOn(&hero,&boss) && !airAttack::landOn(&hero,&rat));
+    isAttacking=1;
+    airAttack::landOn(&hero,&elf);
+    controller.pawn=reinterpret_cast<ue::Pawn*>(&npc);
+    airAttack::resetIfNotPlayer();
+    assert(!airAttack::chainingHero);
+    controller.pawn=nullptr;
+    assert(!airAttack::isPlayerHero(&hero));
+    display::viewportPtr=oldViewport;
     findObject=oldFind;
     materialName=oldName;
 }

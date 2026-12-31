@@ -1020,6 +1020,7 @@ void __fastcall tickWorld(Byte* level,LevelTick* table,float elapsed) {
     cameraInput::beginFrame(actors[0]!=lastInfo);
     if(actors[0]!=lastInfo) {
         geyser::resetLevel();
+        airAttack::chainingHero=nullptr;
         airAttack::install();
         lastInfo=actors[0];
         camera::pending=true;
@@ -1040,7 +1041,9 @@ void __fastcall tickWorld(Byte* level,LevelTick* table,float elapsed) {
     }
     pad::tick(elapsed);
     dialogue::elapsed=elapsed;
+    airAttack::resetIfNotPlayer();
     table[0x74/4](level,2,elapsed);
+    airAttack::resetIfNotPlayer();
     if(findObject) tutorial::repairSkippedAction();
     camera::afterTick(display::viewportPtr);
 }

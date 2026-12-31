@@ -21,3 +21,8 @@ Full native suite (menu package/HUD/movie, layout, scaling, close timing, and na
 ## Continuation method
 
 Use actual native Engine/KWGame/SHGame/Core code paths, same initial state and elapsed time, compare 60/high/mixed FPS, inspect first divergent branch and timing semantics. Keep user game and saves separate from scratch diagnostics. Do not copy MTX offsets/patches; only adopt its methodology. Document exact addresses, tests, results and unresolved behavior in findings and local IDBs. Build fresh from committed source; verify artifact hash and regression suite. No original retail asset, IDB, scratch recording, personal saves or diagnostic binary should be committed. See [FINDINGS](FINDINGS.md) for historical details, [README](README.md) for build/install instructions.
+
+
+## Chained attacks: all playable heroes
+
+Extended rootBrz's native BaseChange rewrite (6e5ed07) from PIB-only to the currently possessed ShHeroPawn; preserve enemy and boss exclusions, native first-contact damage, and normal bounce and LandAnims cleanup. A chain cannot transfer through possession or level changes. See [air attack](air-attack.md) for controlled tests. Actual Donkey and PIB chain entry verified; human Shrek native contacts and ogre Shrek eligibility/attack-state entry confirmed, with full ogre contact/ordinary gameplay still pending.

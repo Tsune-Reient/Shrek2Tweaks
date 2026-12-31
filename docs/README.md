@@ -156,7 +156,7 @@ The change takes effect immediately and saves to `System/Shrek2Widescreen.ini`. 
 ## What changes
 
 - Puss in Boots no longer stands between moves in his boss fight, and his moves play at double speed. Turn off **Game → Advanced → Improved Puss Boots** for the original pacing.
-- After a jump attack hits an enemy, Puss in Boots defeats every enemy he bounces on until he lands. Bosses are not affected. Set `[Game] ChainJumpAttack=0` in `System/Shrek2Widescreen.ini` and restart for the original damage.
+- After a jump attack hits an enemy, the playable hero defeats regular enemies they bounce on until they land. Bosses are not affected. Set `[Game] ChainJumpAttack=0` in `System/Shrek2Widescreen.ini` and restart for the original damage.
 - Heroes no longer keep the attack animation for normal landings after bouncing off an enemy.
 - Escape or Space can skip the bonus introduction, Puss encounter and other previously locked gameplay cutscenes through the game's own skip handler. Jumping with Space leaves spoken gameplay hints playing. The menu and credits keep their separate controls.
 - Skipping the Prison Break finale no longer counts Shrek's teleport as a fall. Loading older checkpoints, including The Final Battle, restores the normal gameplay view without rewriting the save.
