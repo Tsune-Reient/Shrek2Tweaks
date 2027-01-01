@@ -2,7 +2,7 @@
 
 A modernization mod for the **2004 PC game by KnowWonder**. Play on modern displays with improved graphics, controls and gameplay, while keeping the original game's look and feel.
 
-[**Download the latest release**](https://github.com/Tsune-Reient/Shrek2-Widescreen/releases/latest) · [Installation and settings](docs/README.md) · [Report a bug](https://github.com/Tsune-Reient/Shrek2-Widescreen/issues)
+[**Download the latest release**](https://github.com/Tsune-Reient/Shrek2-Widescreen-Fix/releases/latest) · [Project website](https://tsune-reient.github.io/Shrek2-Widescreen-Fix/) · [Installation and settings](docs/README.md) · [Report a bug](https://github.com/Tsune-Reient/Shrek2-Widescreen-Fix/issues)
 
 ## Features
 
@@ -42,6 +42,10 @@ Use the separate language importer to bring compatible original PC language asse
 
 ## Credits
 
-Developed by Tsune-Reient and rootBrz, with assistance from Claude and ChatGPT and human testing. Includes [Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader) by ThirteenAG; graphics presets and the Prison Steed ladder correction build on [Master_64's work](https://master-64.itch.io/shrek-2-pc-prison-steed-ladder-fix).
+Developed by Tsune-Reient and rootBrz, with assistance from Claude and ChatGPT and human testing. Includes [Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader) by ThirteenAG.
+
+### Special thanks to Master_64
+
+A huge thank you to **[Master_64](https://master-64.itch.io/)** for years of work, dedication and care for Shrek 2 on PC. Their graphics configurations and Prison Steed ladder correction helped lay the groundwork for this project. The time they have put into keeping the game alive and improving it for the community deserves real appreciation.
 
 This is an unofficial fan-made mod, not affiliated with the game's original developers or publishers. Tested with Wine/Proton; not every native Windows setup or complete campaign has been validated. Please report issues with your game version and `Shrek2Widescreen.log`.
