@@ -17,6 +17,18 @@ A modernization mod for the **2004 PC game by KnowWonder**. Play on modern displ
 - **Enhanced console:** command suggestions, completion, history, output and working cheat commands after loading saves.
 - **Quality-of-life fixes:** save-menu highlighting, cutscene skips, resolution recovery and other original-game quirks.
 
+## Screenshots
+
+| 4:3 (1024×768) | 16:9 (1920×1080) | Ultrawide (2560×1080) |
+| --- | --- | --- |
+| [![4:3](site/assets/ratio-4-3.png)](site/assets/ratio-4-3.png) | [![16:9](site/assets/ratio-16-9.png)](site/assets/ratio-16-9.png) | [![Ultrawide](site/assets/ratio-21-9.png)](site/assets/ratio-21-9.png) |
+
+| Screen-edge HUD | Advanced video | Language settings |
+| --- | --- | --- |
+| [![HUD](site/assets/hud-edges.png)](site/assets/hud-edges.png) | [![Advanced video](site/assets/advanced-video.png)](site/assets/advanced-video.png) | [![Language settings](site/assets/languages.jpg)](site/assets/languages.jpg) |
+
+[**View the full screenshot gallery**](https://tsune-reient.github.io/Shrek2Tweaks/#gallery) (some menu images are from earlier builds).
+
 ## Installation
 
 1. Own and install the original English PC game. Close it before installing.
