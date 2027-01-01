@@ -4,3 +4,8 @@
 /Master_64's/
 /*.rar
 /*.zip
+
+/__pycache__/
+/*.log
+/site-desktop.png
+/site-mobile.png

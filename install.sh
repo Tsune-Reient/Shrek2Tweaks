@@ -2,11 +2,12 @@
 # Update an existing Shrek 2 Widescreen installation. Leave other mods alone.
 set -euo pipefail
 cd_from=$(dirname -- "$(realpath -- "$0")")
-system=${1:-${SYSTEM:-"/mnt/sata-hdd1/ext4/.games/Faugus/Library/Shrek 2/System"}}
+system=${1:-${SYSTEM:-}}
+[[ -n "$system" ]] || { echo 'Pass the path to your game System folder.' >&2; exit 1; }
 name=Shrek2Widescreen.asi
 target="$system/$name"
 fail() { printf '%s\n' "$*" >&2; exit 1; }
-[[ $# -le 2 ]] || fail 'Usage: ./install.sh ["/path/to/Shrek 2/System" ["/path/to/Shrek 2 RU"]]'
+[[ $# -le 3 ]] || fail 'Usage: ./install.sh "/path/to/Shrek 2/System" ["/path/to/localized PC edition" ["Language"]]'
 exe=("$system"/[Gg][Aa][Mm][Ee].[Ee][Xx][Ee])
 [[ -f "${exe[0]}" && -f "$target" && ! -L "$target" ]] ||
     fail "Expected an existing installation in $system. Pass the game System directory."
@@ -27,15 +28,10 @@ else
 fi
 [[ $(head -c2 "$tmp") == MZ ]] && grep -aqF InitializeASI "$tmp" ||
     fail 'Invalid or missing ASI.'
-if [[ $# == 2 ]]; then
-    python3 "$cd_from/import-russian.py" "$system" "$2"
-elif [[ -f "$system/Russian/pack-v1" || -f "$system/Languages/Russian/pack-v1" ]]; then
-    ru="$system/../../Shrek 2 RU"
-    if [[ -f "$ru/Help/Logo.bmp" && -f "$ru/Help/SafeLogo.bmp" ]]; then
-        python3 "$cd_from/import-russian.py" "$system" "$ru"
-    elif [[ -f "$system/Russian/pack-v1" ]]; then
-        python3 "$cd_from/import-russian.py" "$system"
-    fi
+if [[ $# -ge 2 ]]; then
+    python3 "$cd_from/import-language.py" "$system" "$2" "${3:-Russian}"
+elif [[ -f "$system/Russian/pack-v1" && ! -e "$system/Languages/Russian" ]]; then
+    python3 "$cd_from/import-russian.py" "$system"
 fi
 if cmp -s "$tmp" "$target"; then echo 'Already up to date.'; exit 0; fi
 backup="$system/../Widescreen backups"

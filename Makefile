@@ -35,8 +35,8 @@ build/winmm.dll: | build
 
 release: all build/winmm.dll
 	echo '7212baab459e5bd9b648f03afa11d29869a71d8a1578e679f7479ca0bcbd83fa  build/winmm.dll' | sha256sum -c -
-	bsdtar --format zip -cf Shrek2-Widescreen.zip install.sh import-russian.py -C docs README.md -C ../third_party Ultimate-ASI-Loader-LICENSE.txt -C ../build Shrek2Widescreen.asi winmm.dll
-	bsdtar --format zip -cf Shrek2-Widescreen-Source.zip install.sh import-russian.py Makefile docs/*.md src third_party
+	bsdtar --format zip -cf Shrek2-Widescreen.zip install.sh import-language.py import-russian.py README.md LICENSE docs/README.md docs/difficulty.md docs/depth.md -C third_party Ultimate-ASI-Loader-LICENSE.txt -C ../build Shrek2Widescreen.asi winmm.dll
+	bsdtar --format zip -cf Shrek2-Widescreen-Source.zip install.sh import-language.py import-russian.py Makefile README.md LICENSE docs/README.md docs/difficulty.md docs/depth.md docs/air-attack.md docs/SCRIPT-EDITING.md src third_party
 .PHONY: release
 
 build/check-layout.exe: src/check_layout.cpp src/plugin.cpp src/scale.hpp src/depth.hpp src/advanced.hpp src/bindings.hpp src/tutorial.hpp src/language.hpp src/display.hpp src/close.hpp src/hooks.S src/bars.inc src/menu.hpp src/poster.h src/hud.hpp src/movie.hpp | build

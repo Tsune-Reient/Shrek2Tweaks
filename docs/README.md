@@ -4,9 +4,9 @@ A 32-bit native plugin for the KnowWonder PC release of Shrek 2 (2004). Use the 
 
 **[d3d8to9](https://github.com/crosire/d3d8to9/releases) is required, including on Windows.** It is a separate download that translates the game's Direct3D 8 calls to Direct3D 9. Without it the game still starts, but the z-fighting fix and Render Scale do not work. That setup is unsupported.
 
-## Latest development update (31 December 2026)
+## Version 4.0
 
-The latest 4.0 revision includes native high-FPS collision and timing fixes, fractional camera and rotation precision, and two original save-menu corrections: slot 6 now uses the same hover/pressed visuals as slots 1–5, and numbered delete confirmations follow the selected text language. The original game files and saves are not modified. See the [current verified checkpoint](SESSION-HANDOFF-2026-12-31.md) and [technical findings](FINDINGS.md) for evidence and remaining test limitations.
+High-FPS collision and timing fixes, improved save-menu behavior, optional chained attacks, difficulty modes and the enhanced console are included. The original game files and saves are not modified.
 
 ## Install
 
@@ -18,7 +18,7 @@ The latest 4.0 revision includes native high-FPS collision and timing fixes, fra
 
 After updating the ASI, fully quit and relaunch the game. Check the newest launch block in `System/Shrek2Widescreen.log` for `Shrek2Widescreen ASI 4.0`.
 
-The plugin accepts different `game.exe` builds but still checks `Core.dll`, `Engine.dll`, `GUI.dll`, `D3DDrv.dll` and `SHGame.u`. A different language executable must use compatible engine files and imports. For the separate Russian retail build, import its assets as described below instead of replacing the engine. Check `System/Shrek2Widescreen.log` for activation or a mismatch.
+The plugin accepts different `game.exe` builds but still checks `Core.dll`, `Engine.dll`, `GUI.dll`, `D3DDrv.dll` and `SHGame.u`. A different language executable must use compatible engine files and imports. For other language editions, use the importer below instead of replacing the English engine. Check `System/Shrek2Widescreen.log` for activation or a mismatch.
 
 ## High frame rates
 
@@ -30,27 +30,25 @@ The first Prison Steed ladder also gets [Master_64’s endpoint correction](http
 
 ## Update an existing installation on Linux
 
-Close the game. From this project folder run `./install.sh`. For a downloaded release, extract it to a separate folder and run `bash install.sh` there. The default target is the local English Faugus installation. To choose another copy, run `bash install.sh "/path/to/Shrek 2/System"`.
+Close the game. Extract the downloaded release to a separate folder and run its update script there. Pass the target game System folder explicitly, for example `bash install.sh "/path/to/Shrek 2/System"`.
 
 The updater uses the ASI next to the script, then the runtime ZIP, then the local build, in that order. Use releases you trust. It checks SHGame.u and that d3d8to9 is present, skips identical updates, backs up the old ASI in `Shrek 2/Widescreen backups` and verifies the replacement. It leaves the loader, wrapper, settings and saves alone. To roll back, close the game and copy the saved backup to `System/Shrek2Widescreen.asi`.
 
-## Russian text and voices
+## Language packs
 
-Close the game. To import from a separate Russian PC installation, run this once with Python 3 available:
+Import text and voices from a separate, legally obtained compatible PC language edition without replacing the English engine. Run the supplied Python 3 importer on Windows or Linux (use `python3` on Linux or `py -3` on Windows if needed):
 
 ```sh
-bash install.sh "/path/to/Shrek 2/System" "/path/to/Shrek 2 RU"
+python import-language.py "/path/to/English Shrek 2/System" "/path/to/localized Shrek 2" "French"
 ```
 
-Open **Options → Game → Advanced** (Настройки → Игра → Дополнительно). Set **Text Language** and **Voice Language** independently. Both default to English. Signs and translated artwork follow Text Language in the current level. Cutscene scripts change when next loaded. The next dialogue or character grunt uses your selection; a playing line is not interrupted. Russian voices no longer play English recordings for IDs missing from the Russian release.
+Use the actual language name. The importer expects the edition's `System/HpMenu.int`, `HpDialog.int`, `BumpDialog.int` and compatible `Sounds/AllDialog.uax`. If files use a localized extension (for example `.deu`), pass `--extension deu`. For a differently named speech package, pass `--speech-file "/path/to/package"`. For legacy non-Unicode text, pass the source encoding with `--encoding`. The importer checks common localization IDs and the Unreal speech package version, normalizes text to UTF-16LE, copies optional known localized artwork, cutscene and startup files, and refuses to replace an existing pack. These checks do not prove every dialogue ID or asset is compatible. Do not use console editions.
 
-The importer creates `System/Languages/Russian`. The installer moves a previous `System/Russian` pack there without rebuilding it. For manual upgrades, move the folder yourself. Rerun the import command with the Russian game directory to add `Help/Logo.bmp` and `Help/SafeLogo.bmp`. These startup and safe-mode images follow **Text Language** when next opened. Save slots display the current language's chapter title without rewriting saves. Neither ZIP includes game assets.
+The original Russian retail files are explicitly supported: use `Russian` as the language name with no extension override. The known Russian importer and existing packs remain compatible. The generic import path is available for other PC editions; their actual in-game behavior has not yet been verified. New plugin-specific labels remain English except for Russian. Missing translations fall back to original text; existing Russian missing-voice behavior is retained.
 
-To port another edition, use a separate `System/Languages/<name>` folder. The folder name is the language name in the selectors and the `[Language]` section of `Shrek2Widescreen.ini`. Follow the Russian pack layout: `pack-v1` marker, `Text` with UTF-16LE `HpMenu.int`, `HpDialog.int`, `BumpDialog.int` and `SAPFont.int`, `Voice/AllDialog.uax` with compatible English object IDs, and optional `Help`, localized textures and voice cutscenes. Keep the same chapter keys. Built-in plugin labels are English outside Russian. Move a pack outside `Languages` with the game closed to disable it.
+Open **Options → Game → Advanced** and choose **Text Language** and **Voice Language** independently. Localized text, voices and compatible artwork are read from `System/Languages/<language>`. Some cutscenes require reloading a level. The font control supports original and alternate lettering; Russian retains its existing Tahoma and Cyrillic options. The game and saves are not included.
 
-Existing Russian packs need no reimport. The plugin skips the 78 English-only IDs even in older packs. New imports use the original Russian speech package.
-
-**Game → Advanced → Font** (Игра → Дополнительно → Шрифт) changes immediately. **Automatic** uses original lettering for English and the Russian edition's Tahoma Bold for Russian. **Russian** selects Tahoma Bold regardless of language. Russian text with either of these choices uses the Russian loading and saving artwork. **Original** uses the game's English lettering and a hand-drawn Cyrillic companion, with a heavier weight for menus only. No system font installation is needed.
+To remove a pack, close the game and move its folder outside `Languages`. No original game packages are replaced.
 
 ## Settings file
 
@@ -143,7 +141,7 @@ Above x2 the renderer downsamples in two passes. Larger sizes take more GPU time
 
 ## Closing the game
 
-Use Alt+F4 or your window manager’s Close command (Mod+Q on this Niri setup). Both request a normal engine shutdown. If the process is still running after five seconds, the plugin forcibly ends game.exe. Unsaved progress or writes in progress can be lost. Use the in-game Quit option for normal play. It has no timeout.
+Use Alt+F4 or your window manager’s Close command. Both request a normal engine shutdown. If the process is still running after five seconds, the plugin forcibly ends game.exe. Unsaved progress or writes in progress can be lost. Use the in-game Quit option for normal play. It has no timeout.
 
 Look for `WinDrv: viewport close active` in the latest launch block of `System/Shrek2Widescreen.log`.
 

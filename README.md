@@ -1,0 +1,47 @@
+# Shrek 2 Widescreen
+
+A modernization mod for the **2004 PC game by KnowWonder**. Play on modern displays with improved graphics, controls and gameplay, while keeping the original game's look and feel.
+
+[**Download the latest release**](https://github.com/Tsune-Reient/Shrek2-Widescreen/releases/latest) · [Installation and settings](docs/README.md) · [Report a bug](https://github.com/Tsune-Reient/Shrek2-Widescreen/issues)
+
+## Features
+
+- **Widescreen and ultrawide:** corrected field of view, HUD, menus and movies; fullscreen, borderless and windowed modes.
+- **Better graphics:** up to 4× supersampling, adjustable sharpening, graphics presets, anisotropic filtering and reduced z-fighting.
+- **High-FPS fixes:** fixes for frame-rate-dependent physics, moving platforms, camera movement, animations and effects.
+- **Modern controls:** remappable keyboard and gamepad controls, controller navigation and adjustable camera sensitivity.
+- **Gameplay options:** six difficulty levels, optional chained jump attacks, improved Puss in Boots boss fight and skippable intros.
+- **Multilingual support:** independently select text and voice languages using assets imported from compatible original PC editions.
+- **Enhanced console:** command suggestions, completion, history, output and working cheat commands after loading saves.
+- **Quality-of-life fixes:** save-menu highlighting, cutscene skips, resolution recovery and other original-game quirks.
+
+## Installation
+
+1. Own and install the original English PC game. Close it before installing.
+2. Extract `Shrek2-Widescreen.zip` beside `System/game.exe`. The release includes the ASI and its loader.
+3. Download the 32-bit [d3d8to9 wrapper](https://github.com/crosire/d3d8to9/releases) and place `d3d8.dll` in the same folder. It is required for the enhanced renderer.
+4. Launch the game and customize the mod under **Options → Advanced** (within Video, Game or Sound).
+
+On Linux with Wine/Proton, set `WINEDLLOVERRIDES="winmm,d3d8=n,b"` (merge with any existing overrides).
+
+If updating an existing installation, see the [update and rollback instructions](docs/README.md#update-an-existing-installation-on-linux). Do not overwrite another mod's loader. Your game and save files are not included in the download.
+
+## Difficulty
+
+Vanilla · Easy · Normal · Hard · Shrek Must Die · Happily Ever After... or Not
+
+Vanilla preserves original damage. Higher modes increase the challenge, and the final mode makes an accepted damaging hit lethal. See [difficulty details](docs/difficulty.md).
+
+## Languages
+
+Use the separate language importer to bring compatible original PC language assets into the English game. Text and voices are independent. Russian retail is confirmed; other compatible editions can be imported, but have not all been tested in-game. [Language-pack instructions](docs/README.md#language-packs).
+
+## License
+
+[GNU General Public License v3.0](LICENSE) (GPL-3.0-only). The bundled Ultimate ASI Loader retains its separate MIT license.
+
+## Credits
+
+Developed by Tsune-Reient and rootBrz, with assistance from Claude and ChatGPT and human testing. Includes [Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader) by ThirteenAG; graphics presets and the Prison Steed ladder correction build on [Master_64's work](https://master-64.itch.io/shrek-2-pc-prison-steed-ladder-fix).
+
+This is an unofficial fan-made mod, not affiliated with the game's original developers or publishers. Tested with Wine/Proton; not every native Windows setup or complete campaign has been validated. Please report issues with your game version and `Shrek2Widescreen.log`.
