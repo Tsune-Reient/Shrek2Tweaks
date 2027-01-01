@@ -4,6 +4,8 @@ Formerly Shrek 2 Widescreen. A 32-bit native plugin for the KnowWonder PC releas
 
 **[d3d8to9](https://github.com/crosire/d3d8to9/releases) is required, including on Windows.** It is a separate download that translates the game's Direct3D 8 calls to Direct3D 9. Without it the game still starts, but the z-fighting fix and Render Scale do not work. That setup is unsupported.
 
+Original widescreen and FOV fix by [AlphaYellow](https://community.pcgamingwiki.com/files/file/2782-shrek-2-widescreen-fix). This project uses its own runtime ASI implementation, without distributing the modified Engine.dll.
+
 ## Version 4.0
 
 High-FPS collision and timing fixes, improved save-menu behavior, optional chained attacks, difficulty modes and the enhanced console are included. The original game files and saves are not modified.

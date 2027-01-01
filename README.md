@@ -62,7 +62,9 @@ This project was developed with Claude and ChatGPT, under human direction and wi
 
 ## Credits
 
-Project direction, review and hands-on gameplay testing by Tsune-Reient and rootBrz. Includes [Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader) by ThirteenAG.
+Project direction, review and hands-on gameplay testing by Tsune-Reient and rootBrz. Special thanks to **AlphaYellow**, author of the [original Shrek 2 widescreen and FOV fix](https://community.pcgamingwiki.com/files/file/2782-shrek-2-widescreen-fix), which laid the groundwork for this project. Shrek2Tweaks implements its own runtime ASI patches and does not redistribute the original modified Engine.dll.
+
+Includes [Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader) by ThirteenAG.
 
 ### Special thanks to Master_64
 
