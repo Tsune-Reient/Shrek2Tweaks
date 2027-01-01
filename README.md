@@ -1,8 +1,10 @@
-# Shrek 2 Widescreen
+# Shrek2Tweaks
+
+*Shrek is love, Shrek is life.* 💚
 
 A modernization mod for the **2004 PC game by KnowWonder**. Play on modern displays with improved graphics, controls and gameplay, while keeping the original game's look and feel.
 
-[**Download the latest release**](https://github.com/Tsune-Reient/Shrek2-Widescreen-Fix/releases/latest) · [Project website](https://tsune-reient.github.io/Shrek2-Widescreen-Fix/) · [Installation and settings](docs/README.md) · [Report a bug](https://github.com/Tsune-Reient/Shrek2-Widescreen-Fix/issues)
+[**Download the latest release**](https://github.com/Tsune-Reient/Shrek2Tweaks/releases/latest) · [Project website](https://tsune-reient.github.io/Shrek2Tweaks/) · [Installation and settings](docs/README.md) · [Report a bug](https://github.com/Tsune-Reient/Shrek2Tweaks/issues)
 
 ## Features
 

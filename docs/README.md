@@ -1,6 +1,6 @@
-# Shrek 2 Widescreen ASI 4.0
+# Shrek2Tweaks 4.0
 
-A 32-bit native plugin for the KnowWonder PC release of Shrek 2 (2004). Use the game's Direct3D renderer. The ASI runs at launch and keeps the original game binaries and Unreal package intact.
+Formerly Shrek 2 Widescreen. A 32-bit native plugin for the KnowWonder PC release of Shrek 2 (2004). Use the game's Direct3D renderer. The ASI runs at launch and keeps the original game binaries and Unreal package intact.
 
 **[d3d8to9](https://github.com/crosire/d3d8to9/releases) is required, including on Windows.** It is a separate download that translates the game's Direct3D 8 calls to Direct3D 9. Without it the game still starts, but the z-fighting fix and Render Scale do not work. That setup is unsupported.
 
