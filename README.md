@@ -19,9 +19,11 @@ A modernization mod for the **2004 PC game by KnowWonder**. Play on modern displ
 
 ## Screenshots
 
+All gameplay screenshots use the default Screen Edges HUD.
+
 | 4:3 (1024×768) | 16:9 (1920×1080) | Ultrawide (2560×1080) |
 | --- | --- | --- |
-| [![4:3](site/assets/ratio-4-3.png)](site/assets/ratio-4-3.png) | [![16:9](site/assets/ratio-16-9.png)](site/assets/ratio-16-9.png) | [![Ultrawide](site/assets/ratio-21-9.png)](site/assets/ratio-21-9.png) |
+| [![4:3](site/assets/ratio-edge-4-3.png)](site/assets/ratio-edge-4-3.png) | [![16:9](site/assets/ratio-edge-16-9.png)](site/assets/ratio-edge-16-9.png) | [![Ultrawide](site/assets/ratio-edge-21-9.png)](site/assets/ratio-edge-21-9.png) |
 
 | Screen-edge HUD | Advanced video | Language settings |
 | --- | --- | --- |
