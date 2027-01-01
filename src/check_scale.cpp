@@ -33,8 +33,22 @@ static const wchar_t* __thiscall puppetName(void* object) {
 }
 static void checkDifficulty() {
     using namespace difficulty;
-    assert(playerAmount(Easy,5,100)==5 && playerAmount(Normal,5,100)==40);
-    assert(playerAmount(Hard,5,100)==60 && playerAmount(ShrekMustDie,5,100)==80);
+    int hits[]={20,12,6,4,2};
+    for(int m=Vanilla;m<=ShrekMustDie;++m) {
+        int damage=playerAmount(m,5,100);
+        assert((100+damage-1)/damage==hits[m]);
+        int previous=0;
+        for(int d=1;d<100;++d) {
+            int scaled=playerAmount(m,d,100);
+            assert(scaled>=d && scaled<100 && scaled>=previous);
+            if(m>Vanilla) assert(scaled>=playerAmount(m-1,d,100));
+            assert(playerAmount(m,d,1)==scaled); // Current HP must not alter difficulty.
+            previous=scaled;
+        }
+        assert(playerAmount(m,100,100)==100);
+    }
+    assert(playerAmount(Normal,20,100)==31);
+    assert(playerAmount(Hard,20,100)==37);
     assert(playerAmount(HappilyEverAfter,1,100)==100);
     assert(playerAmount(HappilyEverAfter,5,3.5f)==5);
     assert(playerAmount(Hard,-1,100)==-1 && playerAmount(Hard,0,100)==0);
@@ -44,7 +58,7 @@ static void checkDifficulty() {
     assert(enemyAmount(HappilyEverAfter,1,4,false)==4);
     assert(enemyAmount(HappilyEverAfter,0,4,false)==0);
     assert(enemyAmount(Normal,1,4,false)==1);
-    assert(parse(L"hard")==Hard && parse(L"unknown")==Easy);
+    assert(parse(L"hard")==Hard && parse(L"unknown")==Vanilla);
 }
 static void checkAirAttackChain() {
     auto oldFind=findObject;
@@ -700,7 +714,7 @@ static void checkMenu() {
         assert(state()==expected);
         assert(GetPrivateProfileIntW(L"Video",L"RenderScale",0,settings)==100);
         assert(GetPrivateProfileIntW(L"Game",L"ImprovedPuss",0,settings)==1);
-        difficulty::load(); assert(difficulty::mode==difficulty::Easy);
+        difficulty::load(); assert(difficulty::mode==difficulty::Vanilla);
         scale::setSharpness(20);
         WritePrivateProfileStringW(nullptr,nullptr,nullptr,settings);
         std::string text(8192,0);

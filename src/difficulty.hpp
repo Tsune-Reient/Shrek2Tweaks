@@ -3,19 +3,19 @@
 // The save format, default health, motion, animation and damage types are
 // untouched. Difficulty is an immediately applied global gameplay option.
 namespace difficulty {
-enum Mode { Easy, Normal, Hard, ShrekMustDie, HappilyEverAfter, Count };
-constexpr const wchar_t* names[]={L"Easy",L"Normal",L"Hard",L"Shrek Must Die",L"Happily Ever After... or Not"};
-constexpr const wchar_t* russian[]={L"Легко",L"Нормально",L"Сложно",L"Шрек должен умереть",L"Долго и счастливо... или нет"};
-int mode=Easy;
+enum Mode { Vanilla, Easy, Normal, Hard, ShrekMustDie, HappilyEverAfter, Count };
+constexpr const wchar_t* names[]={L"Vanilla",L"Easy",L"Normal",L"Hard",L"Shrek Must Die",L"Happily Ever After... or Not"};
+constexpr const wchar_t* russian[]={L"Оригинал",L"Легко",L"Нормально",L"Сложно",L"Шрек должен умереть",L"Долго и счастливо... или нет"};
+int mode=Vanilla;
 bool installed;
 
 int parse(const wchar_t* value) {
     for(int i=0;i<Count;++i) if(!_wcsicmp(value,names[i])) return i;
-    return Easy;
+    return Vanilla;
 }
 void load() {
     wchar_t value[64];
-    GetPrivateProfileStringW(L"Game",L"Difficulty",names[Easy],value,64,settings);
+    GetPrivateProfileStringW(L"Game",L"Difficulty",names[Vanilla],value,64,settings);
     mode=parse(value);
 }
 void select(int item) {
@@ -25,10 +25,16 @@ void select(int item) {
 }
 bool validHealth(float hp) { return std::isfinite(hp) && hp>0 && hp<=1000000.f; }
 int playerAmount(int selected,int amount,float hp) {
-    if(amount<=0 || selected==Easy || !validHealth(hp)) return amount;
+    if(amount<=0 || selected==Vanilla || !validHealth(hp)) return amount;
     if(selected==HappilyEverAfter) return std::max(amount,static_cast<int>(std::ceil(hp)));
-    int factor=selected==Normal?8:selected==Hard?12:selected==ShrekMustDie?16:1;
-    return int(std::min<int64_t>(INT_MAX,int64_t(amount)*factor));
+    // Calibrate against the stock 100 HP hero and a 5 HP combat hit.
+    // Taper the extra damage above 5 HP rather than multiplying powerful
+    // hazards into new instant kills. Existing lethal damage is unchanged.
+    constexpr int target[]={5,9,17,25,50};
+    if(selected<0 || selected>ShrekMustDie || amount>=100) return amount;
+    int hit=target[selected];
+    if(amount<=5) return (amount*hit+4)/5;
+    return std::min(99,amount+((hit-5)*(100-amount)+94)/95);
 }
 float enemyAmount(int selected,float amount,float hp,bool chained) {
     if(amount<=0 || !std::isfinite(amount) || !validHealth(hp)) return amount;
@@ -84,7 +90,7 @@ ue::Object* victimOf(ue::Object* self,Target target) {
 
 void __fastcall __attribute__((force_align_arg_pointer))
 process(ue::Object* self,void*,ScriptFrame* frame,void* result) {
-    if(mode==Easy || !self || !frame || !frame->node || !frame->locals || !ue::ready()) {
+    if(mode==Vanilla || !self || !frame || !frame->node || !frame->locals || !ue::ready()) {
         originalProcess(self,frame,result);
         return;
     }

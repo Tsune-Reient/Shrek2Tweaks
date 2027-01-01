@@ -1,15 +1,17 @@
 # Optional difficulty modes
 
-Change **Game → Advanced → Difficulty** at any time. The selection applies globally, including existing saves, and is stored in `System/Shrek2Widescreen.ini` under `[Game] Difficulty`. Missing or unrecognized values select Easy.
+Change **Game → Advanced → Difficulty** at any time. The selection applies globally, including existing saves, and is stored in `System/Shrek2Widescreen.ini` under `[Game] Difficulty`. Missing or unrecognized values select Vanilla. Existing named selections remain valid (Easy now means the newly balanced Easy mode).
 
-| Mode | Damage received by possessed hero | Ordinary enemy HP loss |
-|---|---:|---:|
-| Easy | Original | Original |
-| Normal | ×8 | Original |
-| Hard | ×12 | Original |
-| Shrek Must Die | ×16 | ×0.5 (twice effective health) |
-| Happily Ever After... or Not | Lethal on a positive accepted hit | Lethal on a positive accepted hit |
+| Mode | Standard 5 HP hit | Hits from 100 HP | Ordinary enemy HP loss |
+|---|---:|---:|---:|
+| Vanilla | 5 | 20 | Original |
+| Easy | 9 | 12 | Original |
+| Normal | 17 | 6 | Original |
+| Hard | 25 | 4 | Original |
+| Shrek Must Die | 50 | 2 | ×0.5 (twice effective health) |
+| Happily Ever After... or Not | Lethal on a positive accepted hit | 1 | Lethal on a positive accepted hit |
 
+The hit count is a reference for accepted 5 HP hits at 100 HP, not a fixed number for all enemies. Weak attacks scale up to the reference hit; stronger native attacks retain their ordering, but their added damage tapers toward zero as original damage approaches 100 HP. For original positive damage 1–5, scale by the reference hit and round up; for 6–99, add ceil((reference hit − 5) × (100 − original damage) / 95), capped at 99. Native damage of 100 or above stays unchanged. Deliberate one-hit mode is the exception. A damaged hero can still die normally from any sufficiently powerful hit.
 There is no modification to gravity, movement, knockback constants, animation rates, original health pickup values or package state code. The optional chain attack still kills through its native path. Boss phases and explicit scripted death/instant-kill paths (including bats and spiders) are not converted into generic HP-based combat. Invalid hits, ordinary non-damaging bounces, immunity, healing and zero-damage events remain governed by the original game. Shrek Must Die uses half of real ordinary enemy damage rather than repeatedly multiplying serialized HP, so changing modes or loading old saves cannot double an already-scaled health value.
 
 ## Implementation and evidence
@@ -18,7 +20,7 @@ There is no modification to gravity, movement, knockback constants, animation ra
 - For ordinary enemies, `ShEnemyController.DamageEnemy` (export 3307, disk 0x5E76C, expanded size 1162) uses primitive int-to-float casts at expanded operands +0x15C (HP subtraction), +0x387 (refund on rejected ordinary Crushed contact). The actual Damage integer and damage type remain unmodified. Matching FFrame, function, exact bytecode and reflected local parameter are required. The refund uses precisely the amount actually subtracted, including in the one-hit mode. Boss subclasses are excluded.
 - Rat.TakeDamage (export 6714, disk 0x91FB7, expanded size 224) has the actual HP subtraction at operand +7. Engine.Pawn.TakeDamage (expanded size 908) has its HP subtraction at +0x1B6, limited to creature targets. Stock Bat.TakeDamage and Spider.TakeDamage use explicit controller dying states even with HP=1, not ordinary HP subtraction. Scripted instant kills and objectives are left intact; boss-specific routes and props are not modified.
 - Existing native chain-attack scope explicitly preserves lethal accepted chain contacts on Shrek Must Die. A normal rejected bounce continues to refund the native damage in all modes.
-- All code is in the existing ASI. No engine/script file, save format, or pause point is changed. The verified Core/Engine/package hashes and exact native thunk bytes guard unsupported versions. Easy passes through the original evaluator without changing any parameter.
+- All code is in the existing ASI. No engine/script file, save format, or pause point is changed. The verified Core/Engine/package hashes and exact native thunk bytes guard unsupported versions. Vanilla passes through the original evaluator without changing any parameter.
 
 ## Initial game tests (Wine/Proton, isolated copy)
 
@@ -41,3 +43,11 @@ Native full suite: damage helper tests, INI persistence, selector, existing menu
 ## Rebalanced difficulty (owner gameplay feedback, 2027-01-01)
 
 Changed only the received-damage multipliers to Normal x8, Hard x12 and Shrek Must Die x16; Easy and Happily Ever After... or Not, enemy effective health, all native state/animation/physics logic, and existing save/INI values are unchanged. Repeated the actual Shrek0 100 HP, 5 HP stock combat-hit case: Normal 100→60, Hard 100→40, Shrek Must Die 100→20. Enemy ordinary damage and rejected stomp results remained 4→3 / 4→4 on Normal and Hard, and 4→3.5 / 4→4 on Shrek Must Die. Full native menu/layout/scale/close and damage regression suite passed. Balance awaits the owner's manual gameplay review.
+
+## Hit-count rebalance and hazard verification (2027-01-01)
+
+After manual review, the user requested distinct Vanilla, Easy, Normal and Hard modes with 20, 12, 6 and 4 reference hits. The prior flat multipliers were too aggressive for harder hazards. The damage curve above retains the original death paths, original damage source, and current HP-independent scaling. Native helper tests cover every original damage integer 1–99, monotonic ordering by hit and difficulty, no newly lethal single hit at full 100 HP, original lethal hits, and unchanged healing/rejected crushes. The full native menu/layout/scale/close suite passed.
+
+On the original Hunt Part 3 level, actual Snapdragon10 has DamageAmount=15 and touchDamageAmount=5; the stock Snapdragon.DamagePlayer script (export 8184, disk 0xCD6CD; reflected HitLocation and DamageType parameters) ran against actual Donkey1. Vanilla HP 100→85; revised Normal HP 100→74, both stock stateKnockBack. The previous ×8 Normal would have turned 15 into 120. This is a controlled native script call, not a full playthrough.
+
+All six modes passed actual Shrek0 controlled native damage checks (100→95/91/83/75/50/0), ordinary enemy HP 4→3/3/3/3/3.5/0, and rejected ordinary stomp HP 4→4 in every mode. One-hit hero death used the stock stateHeroDying path.
