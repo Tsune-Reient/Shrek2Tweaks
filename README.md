@@ -36,13 +36,17 @@ Vanilla preserves original damage. Higher modes increase the challenge, and the 
 
 Use the separate language importer to bring compatible original PC language assets into the English game. Text and voices are independent. Russian retail is confirmed; other compatible editions can be imported, but have not all been tested in-game. [Language-pack instructions](docs/README.md#language-packs).
 
+## AI disclosure
+
+This project was developed with Claude and ChatGPT, under human direction and with hands-on testing. Expect the occasional rough edge, and please open an issue if you find one.
+
 ## License
 
 [GNU General Public License v3.0](LICENSE) (GPL-3.0-only). The bundled Ultimate ASI Loader retains its separate MIT license.
 
 ## Credits
 
-Developed by Tsune-Reient and rootBrz, with assistance from Claude and ChatGPT and human testing. Includes [Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader) by ThirteenAG.
+Project direction, review and hands-on gameplay testing by Tsune-Reient and rootBrz. Includes [Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader) by ThirteenAG.
 
 ### Special thanks to Master_64
 
