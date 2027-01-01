@@ -19,17 +19,15 @@ A modernization mod for the **2004 PC game by KnowWonder**. Play on modern displ
 
 ## Screenshots
 
-All gameplay screenshots use the default Screen Edges HUD.
+All screenshots are from v4.0.1; gameplay uses the default Screen Edges HUD.
 
 | 4:3 (1024×768) | 16:9 (1920×1080) | Ultrawide (2560×1080) |
 | --- | --- | --- |
 | [![4:3](site/assets/ratio-edge-4-3.png)](site/assets/ratio-edge-4-3.png) | [![16:9](site/assets/ratio-edge-16-9.png)](site/assets/ratio-edge-16-9.png) | [![Ultrawide](site/assets/ratio-edge-21-9.png)](site/assets/ratio-edge-21-9.png) |
 
-| Advanced video | Language settings |
-| --- | --- |
-| [![Advanced video](site/assets/advanced-video.png)](site/assets/advanced-video.png) | [![Language settings](site/assets/languages.jpg)](site/assets/languages.jpg) |
+<a href="site/assets/advanced-video.png"><img src="site/assets/advanced-video.png" alt="Advanced Video settings" width="640"></a>
 
-[**View the full screenshot gallery**](https://tsune-reient.github.io/Shrek2Tweaks/#gallery) (some menu images are from earlier builds).
+[**View the full screenshot gallery**](https://tsune-reient.github.io/Shrek2Tweaks/#gallery).
 
 ## Installation
 
