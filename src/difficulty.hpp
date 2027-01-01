@@ -27,7 +27,7 @@ bool validHealth(float hp) { return std::isfinite(hp) && hp>0 && hp<=1000000.f; 
 int playerAmount(int selected,int amount,float hp) {
     if(amount<=0 || selected==Easy || !validHealth(hp)) return amount;
     if(selected==HappilyEverAfter) return std::max(amount,static_cast<int>(std::ceil(hp)));
-    int factor=selected==Normal?2:selected==Hard?4:selected==ShrekMustDie?8:1;
+    int factor=selected==Normal?8:selected==Hard?12:selected==ShrekMustDie?16:1;
     return int(std::min<int64_t>(INT_MAX,int64_t(amount)*factor));
 }
 float enemyAmount(int selected,float amount,float hp,bool chained) {

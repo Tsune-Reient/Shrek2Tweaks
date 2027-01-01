@@ -33,8 +33,8 @@ static const wchar_t* __thiscall puppetName(void* object) {
 }
 static void checkDifficulty() {
     using namespace difficulty;
-    assert(playerAmount(Easy,5,100)==5 && playerAmount(Normal,5,100)==10);
-    assert(playerAmount(Hard,5,100)==20 && playerAmount(ShrekMustDie,5,100)==40);
+    assert(playerAmount(Easy,5,100)==5 && playerAmount(Normal,5,100)==40);
+    assert(playerAmount(Hard,5,100)==60 && playerAmount(ShrekMustDie,5,100)==80);
     assert(playerAmount(HappilyEverAfter,1,100)==100);
     assert(playerAmount(HappilyEverAfter,5,3.5f)==5);
     assert(playerAmount(Hard,-1,100)==-1 && playerAmount(Hard,0,100)==0);

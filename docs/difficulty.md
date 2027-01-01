@@ -5,9 +5,9 @@ Change **Game → Advanced → Difficulty** at any time. The selection applies g
 | Mode | Damage received by possessed hero | Ordinary enemy HP loss |
 |---|---:|---:|
 | Easy | Original | Original |
-| Normal | ×2 | Original |
-| Hard | ×4 | Original |
-| Shrek Must Die | ×8 | ×0.5 (twice effective health) |
+| Normal | ×8 | Original |
+| Hard | ×12 | Original |
+| Shrek Must Die | ×16 | ×0.5 (twice effective health) |
 | Happily Ever After... or Not | Lethal on a positive accepted hit | Lethal on a positive accepted hit |
 
 There is no modification to gravity, movement, knockback constants, animation rates, original health pickup values or package state code. The optional chain attack still kills through its native path. Boss phases and explicit scripted death/instant-kill paths (including bats and spiders) are not converted into generic HP-based combat. Invalid hits, ordinary non-damaging bounces, immunity, healing and zero-damage events remain governed by the original game. Shrek Must Die uses half of real ordinary enemy damage rather than repeatedly multiplying serialized HP, so changing modes or loading old saves cannot double an already-scaled health value.
@@ -20,7 +20,9 @@ There is no modification to gravity, movement, knockback constants, animation ra
 - Existing native chain-attack scope explicitly preserves lethal accepted chain contacts on Shrek Must Die. A normal rejected bounce continues to refund the native damage in all modes.
 - All code is in the existing ASI. No engine/script file, save format, or pause point is changed. The verified Core/Engine/package hashes and exact native thunk bytes guard unsupported versions. Easy passes through the original evaluator without changing any parameter.
 
-## Actual game tests (Wine/Proton, isolated copy)
+## Initial game tests (Wine/Proton, isolated copy)
+
+The first build used Normal x2, Hard x4 and Shrek Must Die x8; the owner requested stronger damage after playing. These are the original validation results, not the rebalanced values. Other mechanics remain unchanged.
 
 Swamp controlled native ProcessEvent calls, actual Shrek0 100 HP, spawned original PeasantMelee 4 HP and real damage/controller functions. Same original 5 HP hero combat hit and 1 HP enemy hit:
 
@@ -35,3 +37,7 @@ Swamp controlled native ProcessEvent calls, actual Shrek0 100 HP, spawned origin
 Additional original-map direct native event checks: Puss on Shrek Must Die (100→60, Rat0 3→2.5) and one-hit (100→0, Rat0 3→0, native controller Dying); Donkey, human Shrek, and Mongo on Hard (each 100→80); Puss boss on one-hit mode (100→99 on a valid boss hit, stock phase semantics preserved). Bat and spider native dying-state behavior unchanged.
 Physical native three-target chain test: Shrek Must Die at 720 FPS and one-hit at 60 FPS both removed all three targets, preserved the original `jumpattacktoidle` 1.2 rate / .01 tween, three native blue Body_Slam effects, and normal `JumpLandToStand` after the rebound chain. A fourth ordinary non-attacking bounce left its target alive. Hero death followed the original one-hit logic when a surviving enemy later attacked.
 Native full suite: damage helper tests, INI persistence, selector, existing menu/layout/scale/close and chain tests. No full campaign or native Windows gameplay playthrough yet.
+
+## Rebalanced difficulty (owner gameplay feedback, 2027-01-01)
+
+Changed only the received-damage multipliers to Normal x8, Hard x12 and Shrek Must Die x16; Easy and Happily Ever After... or Not, enemy effective health, all native state/animation/physics logic, and existing save/INI values are unchanged. Repeated the actual Shrek0 100 HP, 5 HP stock combat-hit case: Normal 100→60, Hard 100→40, Shrek Must Die 100→20. Enemy ordinary damage and rejected stomp results remained 4→3 / 4→4 on Normal and Hard, and 4→3.5 / 4→4 on Shrek Must Die. Full native menu/layout/scale/close and damage regression suite passed. Balance awaits the owner's manual gameplay review.

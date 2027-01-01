@@ -1864,8 +1864,8 @@ drawAdvanced(Byte* controller,Byte* canvas) {
                    r.setting<Extra ? titles[r.setting] : fields[r.setting-Extra].label;
         bool highlighted=popup ? popup==c : keyboardFocus ? focused : r.hover();
         if(highlighted && r.setting==Difficulty) {
-            constexpr Text en[]={L"Original damage",L"Receive twice the damage",L"Receive four times the damage",L"Receive 8x damage; enemies take half damage",L"One hit kills you or regular enemies"};
-            constexpr Text ru[]={L"Оригинальный урон",L"Получаемый урон x2",L"Получаемый урон x4",L"Урон по герою x8; по врагам вдвое меньше",L"Герой и обычные враги погибают от одного удара"};
+            constexpr Text en[]={L"Original damage",L"Receive 8x damage",L"Receive 12x damage",L"Receive 16x damage; enemies take half damage",L"One hit kills you or regular enemies"};
+            constexpr Text ru[]={L"Оригинальный урон",L"Получаемый урон x8",L"Получаемый урон x12",L"Урон по герою x16; по врагам вдвое меньше",L"Герой и обычные враги погибают от одного удара"};
             int item=r.pending>=0?r.pending:r.selected();
             hint=language::text.russian()?ru[item]:en[item];
         } else if(highlighted)
