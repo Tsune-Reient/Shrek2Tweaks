@@ -32,13 +32,13 @@ A modernization mod for the **2004 PC game by KnowWonder**. Play on modern displ
 ## Installation
 
 1. Own and install the original English PC game. Close it before installing.
-2. Extract `Shrek2-Widescreen.zip` beside `System/game.exe`. The release includes the ASI and its loader.
+2. Extract `Shrek2Tweaks.zip` beside `System/game.exe`. The release includes the ASI and its loader.
 3. Download the 32-bit [d3d8to9 wrapper](https://github.com/crosire/d3d8to9/releases) and place `d3d8.dll` in the same folder. It is required for the enhanced renderer.
 4. Launch the game and customize the mod under **Options → Advanced** (within Video, Game or Sound).
 
 On Linux with Wine/Proton, set `WINEDLLOVERRIDES="winmm,d3d8=n,b"` (merge with any existing overrides).
 
-If updating an existing installation, see the [update and rollback instructions](docs/README.md#update-an-existing-installation-on-linux). Do not overwrite another mod's loader. Your game and save files are not included in the download.
+If upgrading from Shrek 2 Widescreen, remove or move the old `Shrek2Widescreen.asi` out of the game folder first; the new ASI automatically migrates the old INI/history/log names without overwriting existing new files. See the [update and rollback instructions](docs/README.md#update-an-existing-installation-on-linux). Do not overwrite another mod's loader. Your game and save files are not included in the download.
 
 ## Difficulty
 
@@ -66,4 +66,4 @@ Project direction, review and hands-on gameplay testing by Tsune-Reient and root
 
 A huge thank you to **[Master_64](https://master-64.itch.io/)** for years of work, dedication and care for Shrek 2 on PC. Their graphics configurations and Prison Steed ladder correction helped lay the groundwork for this project. The time they have put into keeping the game alive and improving it for the community deserves real appreciation.
 
-This is an unofficial fan-made mod, not affiliated with the game's original developers or publishers. Tested with Wine/Proton; not every native Windows setup or complete campaign has been validated. Please report issues with your game version and `Shrek2Widescreen.log`.
+This is an unofficial fan-made mod, not affiliated with the game's original developers or publishers. Tested with Wine/Proton; not every native Windows setup or complete campaign has been validated. Please report issues with your game version and `Shrek2Tweaks.log`.

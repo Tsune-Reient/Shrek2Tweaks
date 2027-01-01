@@ -62,6 +62,6 @@ void addMissing() {
     if(!readFile(settings,text) || isUtf16(text)) return;
     auto merged=ini::merge(text,all());
     if(merged==text) return;
-    if(!replaceFile(settings,merged)) log("Cannot list options in Shrek2Widescreen.ini");
+    if(!replaceFile(settings,merged)) log("Cannot list options in Shrek2Tweaks.ini");
 }
 }

@@ -38,4 +38,4 @@ jobs:
           gh release create continuous --prerelease --target "$GITHUB_SHA" \
             --title "Continuous build" \
             --notes "Automatic build of the latest main commit, $GITHUB_SHA. Replaced on every push." \
-            Shrek2-Widescreen.zip Shrek2-Widescreen-Source.zip
+            Shrek2Tweaks.zip Shrek2Tweaks-Source.zip

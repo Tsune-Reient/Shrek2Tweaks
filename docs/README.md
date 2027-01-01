@@ -1,4 +1,4 @@
-# Shrek2Tweaks 4.0
+# Shrek2Tweaks 4.0.1
 
 Formerly Shrek 2 Widescreen. A 32-bit native plugin for the KnowWonder PC release of Shrek 2 (2004). Use the game's Direct3D renderer. The ASI runs at launch and keeps the original game binaries and Unreal package intact.
 
@@ -10,15 +10,15 @@ High-FPS collision and timing fixes, improved save-menu behavior, optional chain
 
 ## Install
 
-1. Close the game. If you previously used the file patch, copy each of the four original backups over its corresponding game file first. For example, copy `Engine.dll.s2-original` over `Engine.dll`. Do the same for `GUI.dll`, `D3DDrv.dll` and `SHGame.u`. Keep your backups.
-2. Extract **Shrek2Widescreen.asi** and **winmm.dll** beside **System/game.exe**. The included winmm.dll is ThirteenAG's [Ultimate ASI Loader v10.1.4](https://github.com/ThirteenAG/Ultimate-ASI-Loader/releases/tag/v10.1.4), Win32 build. If you already have a compatible loader that calls InitializeASI early in startup, use only the ASI. Do not overwrite another mod's winmm.dll.
+1. Close the game. If upgrading from Shrek 2 Widescreen, move the legacy `Shrek2Widescreen.asi` outside the game folder before installing the new ASI. The new plugin migrates old INI, history and log names only when the new files do not exist, retaining your preferences. If both ASIs remain active, Shrek2Tweaks refuses to initialize. If you previously used the file patch, copy each of the four original backups over its corresponding game file first. For example, copy `Engine.dll.s2-original` over `Engine.dll`. Do the same for `GUI.dll`, `D3DDrv.dll` and `SHGame.u`. Keep your backups.
+2. Extract **Shrek2Tweaks.asi** and **winmm.dll** beside **System/game.exe**. The included winmm.dll is ThirteenAG's [Ultimate ASI Loader v10.1.4](https://github.com/ThirteenAG/Ultimate-ASI-Loader/releases/tag/v10.1.4), Win32 build. If you already have a compatible loader that calls InitializeASI early in startup, use only the ASI. Do not overwrite another mod's winmm.dll.
 3. Download `d3d8.dll` from the [d3d8to9 releases](https://github.com/crosire/d3d8to9/releases) and place it beside `game.exe`. Keep your existing copy if already installed. Check for a different wrapper before replacing any DLL. On Windows, if it reports a missing `d3dx9_43.dll`, install Microsoft's DirectX End-User Runtimes (June 2010).
 4. On Wine or Proton, use `WINEDLLOVERRIDES="winmm,d3d8=n,b"` so that both DLLs load. In Faugus, put the setting on its own line in Launch Arguments before any existing commands. Merge with other DLL overrides if needed. Windows needs no launch setting.
 5. Launch normally. The default is borderless fullscreen at the desktop resolution. In all three modes, use **Options → Video → Resolution → Apply Changes → Keep Settings**. Use **Back** or **Escape** to leave Options.
 
-After updating the ASI, fully quit and relaunch the game. Check the newest launch block in `System/Shrek2Widescreen.log` for `Shrek2Widescreen ASI 4.0`.
+After updating the ASI, fully quit and relaunch the game. Check the newest launch block in `System/Shrek2Tweaks.log` for `Shrek2Tweaks ASI 4.0.1`.
 
-The plugin accepts different `game.exe` builds but still checks `Core.dll`, `Engine.dll`, `GUI.dll`, `D3DDrv.dll` and `SHGame.u`. A different language executable must use compatible engine files and imports. For other language editions, use the importer below instead of replacing the English engine. Check `System/Shrek2Widescreen.log` for activation or a mismatch.
+The plugin accepts different `game.exe` builds but still checks `Core.dll`, `Engine.dll`, `GUI.dll`, `D3DDrv.dll` and `SHGame.u`. A different language executable must use compatible engine files and imports. For other language editions, use the importer below instead of replacing the English engine. Check `System/Shrek2Tweaks.log` for activation or a mismatch.
 
 ## High frame rates
 
@@ -32,7 +32,7 @@ The first Prison Steed ladder also gets [Master_64’s endpoint correction](http
 
 Close the game. Extract the downloaded release to a separate folder and run its update script there. Pass the target game System folder explicitly, for example `bash install.sh "/path/to/Shrek 2/System"`.
 
-The updater uses the ASI next to the script, then the runtime ZIP, then the local build, in that order. Use releases you trust. It checks SHGame.u and that d3d8to9 is present, skips identical updates, backs up the old ASI in `Shrek 2/Widescreen backups` and verifies the replacement. It leaves the loader, wrapper, settings and saves alone. To roll back, close the game and copy the saved backup to `System/Shrek2Widescreen.asi`.
+The updater uses the ASI next to the script, then the runtime ZIP, then the local build, in that order. Use releases you trust. It checks SHGame.u and that d3d8to9 is present, skips identical updates, backs up the old ASI in `Shrek 2/Shrek2Tweaks backups` and verifies the replacement. It leaves the loader, wrapper, settings and saves alone. To roll back, close the game, remove the new ASI, and restore the backed-up ASI under its original filename. For a legacy rollback, also copy the migrated INI/history back to their original filenames.
 
 ## Language packs
 
@@ -52,7 +52,7 @@ To remove a pack, close the game and move its folder outside `Languages`. No ori
 
 ## Settings file
 
-`System/Shrek2Widescreen.ini` lists every plugin option with a comment. On launch the plugin adds missing options with their defaults and leaves your values alone. Edit it with the game closed. Graphics quality, sound and mouse settings belong to the game and stay in `game.ini` and `User.ini` under `Documents/Shrek 2`.
+`System/Shrek2Tweaks.ini` lists every plugin option with a comment. On launch the plugin adds missing options with their defaults and leaves your values alone. Edit it with the game closed. Graphics quality, sound and mouse settings belong to the game and stay in `game.ini` and `User.ini` under `Documents/Shrek 2`.
 
 ## Presets and advanced settings
 
@@ -67,7 +67,7 @@ Back up `Documents/Shrek 2/game.ini` and `User.ini` before first use. Newly gene
 
 Press the Potion Menu key again to close the selector. **Video → Object Detail** works from both the main and pause menus without restarting. Hover over an Advanced field to see its description at the bottom of the screen.
 
-Choose a setting to apply it. Changing graphics quality can briefly blank the screen while the graphics device refreshes. The plugin also saves choices in `System/Shrek2Widescreen.ini` under `[Pending]` to preserve them if the game rewrites its profile on exit.
+Choose a setting to apply it. Changing graphics quality can briefly blank the screen while the graphics device refreshes. The plugin also saves choices in `System/Shrek2Tweaks.ini` under `[Pending]` to preserve them if the game rewrites its profile on exit.
 
 ## Gamepad
 
@@ -107,9 +107,9 @@ Choose one of three display modes.
 - **Fullscreen** uses the game's fullscreen renderer. Choose the desired resolution on the Video page.
 - **Windowed** opens a framed window sized to fit the desktop work area. Fitting the frame does not change the selected resolution.
 
-**Refresh Rate** defaults to the current display rate. In Fullscreen, select a rate supported by the renderer at the active resolution. In Borderless Fullscreen and Windowed the field is greyed out and shows the desktop rate. The fullscreen choice is preserved. To follow the desktop again, close the game and remove `RefreshRate` under `[Video]` in `System/Shrek2Widescreen.ini`. Refresh rate is not an FPS limiter.
+**Refresh Rate** defaults to the current display rate. In Fullscreen, select a rate supported by the renderer at the active resolution. In Borderless Fullscreen and Windowed the field is greyed out and shows the desktop rate. The fullscreen choice is preserved. To follow the desktop again, close the game and remove `RefreshRate` under `[Video]` in `System/Shrek2Tweaks.ini`. Refresh rate is not an FPS limiter.
 
-The plugin saves `DisplayMode` under `[Video]` in `System/Shrek2Widescreen.ini`. This takes precedence over StartupFullscreen. With the game closed, remove the DisplayMode line to restore borderless fullscreen.
+The plugin saves `DisplayMode` under `[Video]` in `System/Shrek2Tweaks.ini`. This takes precedence over StartupFullscreen. With the game closed, remove the DisplayMode line to restore borderless fullscreen.
 
 Borderless fullscreen uses the game cursor. Menu movement scales horizontally with display width and vertically with height, relative to 1920×1080. Text scales with output height. The font follows the Game → Advanced setting. The camera sensitivity setting stays unchanged.
 
@@ -135,27 +135,27 @@ With the 32-bit d3d8to9 wrapper installed, open **Options → Video → Advanced
 
 If a saved scale exceeds the limits at a new resolution, the plugin applies and saves the highest scale that fits. If the driver cannot report limits, all 13 choices remain available. Texture limits do not guarantee enough free video memory.
 
-Above x2 the renderer downsamples in two passes. Larger sizes take more GPU time and memory. The game still uses Apply Changes for display resolution. The scale label follows the active resolution. If the control reads **Needs d3d8to9**, check step 3 and the Wine overrides above. The ASI falls back to x1 if surface creation or downsampling fails. To reset manually, close the game and set `RenderScale=100` under `[Video]` in `System/Shrek2Widescreen.ini`.
+Above x2 the renderer downsamples in two passes. Larger sizes take more GPU time and memory. The game still uses Apply Changes for display resolution. The scale label follows the active resolution. If the control reads **Needs d3d8to9**, check step 3 and the Wine overrides above. The ASI falls back to x1 if surface creation or downsampling fails. To reset manually, close the game and set `RenderScale=100` under `[Video]` in `System/Shrek2Tweaks.ini`.
 
-**Sharpness** below Render Scale applies adaptive sharpening to the downsampled frame, including the HUD. Choose 0% (default, off) to 100% in 10% steps. At x1 the control is disabled and your setting is remembered. The setting is `Sharpness` under `[Video]` in `System/Shrek2Widescreen.ini`. If the sharpening pass is unavailable, the game keeps ordinary supersampling.
+**Sharpness** below Render Scale applies adaptive sharpening to the downsampled frame, including the HUD. Choose 0% (default, off) to 100% in 10% steps. At x1 the control is disabled and your setting is remembered. The setting is `Sharpness` under `[Video]` in `System/Shrek2Tweaks.ini`. If the sharpening pass is unavailable, the game keeps ordinary supersampling.
 
 ## Closing the game
 
 Use Alt+F4 or your window manager’s Close command. Both request a normal engine shutdown. If the process is still running after five seconds, the plugin forcibly ends game.exe. Unsaved progress or writes in progress can be lost. Use the in-game Quit option for normal play. It has no timeout.
 
-Look for `WinDrv: viewport close active` in the latest launch block of `System/Shrek2Widescreen.log`.
+Look for `WinDrv: viewport close active` in the latest launch block of `System/Shrek2Tweaks.log`.
 
 ## HUD position
 
 Open **Options → Video → Advanced → HUD Position** from the main menu or pause menu. Choose between **Screen Edges** (default) and **Centered**. Screen Edges places player and boss health near the left edge and the potion, timer and coin displays near the right. Centered keeps the original 4:3 layout. The two positions coincide at 4:3.
 
-The change takes effect immediately and saves to `System/Shrek2Widescreen.ini`. No Apply Changes step is needed for HUD position. With Russian text, select **Видео → Дополнительно → Интерфейс → По краям экрана** or **По центру**. Counter numbers move with their icons in either language.
+The change takes effect immediately and saves to `System/Shrek2Tweaks.ini`. No Apply Changes step is needed for HUD position. With Russian text, select **Видео → Дополнительно → Интерфейс → По краям экрана** or **По центру**. Counter numbers move with their icons in either language.
 
 ## What changes
 
 - Puss in Boots no longer stands between moves in his boss fight, and his moves play at double speed. Turn off **Game → Advanced → Improved Puss Boots** for the original pacing.
 - **Game → Advanced → Difficulty** is a global, immediately applied option, defaulting to **Vanilla** (unmodified damage). Against a standard 5 HP attack at 100 HP, Easy, Normal, Hard and Shrek Must Die take 12, 6, 4 and 2 accepted hits respectively (Vanilla 20). Stronger attacks retain more damage but scale less aggressively, so ordinary hazards do not become instant kills at full health. Shrek Must Die also halves ordinary enemy HP loss (twice effective health); Happily Ever After... or Not makes an accepted damaging hit lethal to the player or an ordinary HP-based enemy. Original invulnerability, boss phases, rejected contacts, scripted instant kills and jump-attack chains retain native behavior. Existing saves work. See [difficulty modes](difficulty.md).
-- After a jump attack hits an enemy, the playable hero defeats regular enemies they bounce on until they land. Bosses are not affected. Set `[Game] ChainJumpAttack=0` in `System/Shrek2Widescreen.ini` and restart for the original damage.
+- After a jump attack hits an enemy, the playable hero defeats regular enemies they bounce on until they land. Bosses are not affected. Set `[Game] ChainJumpAttack=0` in `System/Shrek2Tweaks.ini` and restart for the original damage.
 - Heroes no longer keep the attack animation for normal landings after bouncing off an enemy.
 - Escape or Space can skip the bonus introduction, Puss encounter and other previously locked gameplay cutscenes through the game's own skip handler. Jumping with Space leaves spoken gameplay hints playing. The menu and credits keep their separate controls.
 - Skipping the Prison Break finale no longer counts Shrek's teleport as a fall. Loading older checkpoints, including The Final Battle, restores the normal gameplay view without rewriting the save.
@@ -164,7 +164,7 @@ The change takes effect immediately and saves to `System/Shrek2Widescreen.ini`. 
 
 - Slider tracks and handles keep their border proportions above 1080p. Menu text clips to its visible control, including at 800×600. Hidden video driver labels no longer appear on the Russian options page.
 - Water and flowers use the original geometry again. The 3.3.2 adjustment exposed permanent seams. Reversed depth (below) removes flicker caused by limited depth precision. Surfaces that truly share a plane can still flicker.
-- Depth is reversed to reduce z-fighting, especially at a distance, using the best format the GPU driver offers: 32-bit float, 24-bit float, or the game's own. The improvement needs a format the driver stores as float. Surfaces that share a plane can still flicker. If you see a graphics problem, set `ReversedDepth=0` under `[Video]` in `System/Shrek2Widescreen.ini` and restart to compare. The log reports which buffer is active. See [how it works](depth.md).
+- Depth is reversed to reduce z-fighting, especially at a distance, using the best format the GPU driver offers: 32-bit float, 24-bit float, or the game's own. The improvement needs a format the driver stores as float. Surfaces that share a plane can still flicker. If you see a graphics problem, set `ReversedDepth=0` under `[Video]` in `System/Shrek2Tweaks.ini` and restart to compare. The log reports which buffer is active. See [how it works](depth.md).
 
 - The Direct3D menu checks 43 candidate sizes against the device and color depth. Software mode retains the original list. The legacy MaxResWidth clamp is skipped.
 - The perspective camera keeps the original vertical framing and expands the horizontal view. The book and menu controls remain centered. The cursor moves across the full display.
@@ -172,7 +172,7 @@ The change takes effect immediately and saves to `System/Shrek2Widescreen.ini`. 
 - The console edits, completes and remembers commands, and shows their output. Recognized commands turn blue and unknown ones red.
   - **Tab** completes commands and their first argument: options such as `stat fps`, maps, and the events, tags and actor classes of the current level. Everything is read from the running game, so the list follows the level and character. With several matches it opens a list: **Tab**, **Shift+Tab**, **Up** and **Down** choose, **Enter** accepts and **Escape** closes it.
   - A dimmed suggestion comes from your history or the command list. **Right** or **End** accepts it, **Ctrl+Right** accepts one word.
-  - **Up** and **Down** search history for what you typed. The last 500 commands are kept in `System/Shrek2Widescreen.history`.
+  - **Up** and **Down** search history for what you typed. The last 500 commands are kept in `System/Shrek2Tweaks.history`.
   - **Left**, **Right**, **Home**, **End**, **Delete** and **Ctrl+Left/Right** move and edit. **Ctrl+W** or **Ctrl+Backspace** deletes the previous word, **Ctrl+Delete** the next, **Ctrl+U** to the start and **Ctrl+K** to the end; **Ctrl+Y** puts the last deleted text back. **Ctrl+C** copies the line and **Ctrl+V** pastes.
   - Shell shortcuts work too: **Ctrl+A/E** start and end, **Ctrl+B/F** left and right, **Ctrl+P/N** history, **Ctrl+H/D** delete left and right. **Ctrl+D** on an empty line closes the console.
   - Output appears above the prompt, indented under its command. The object that sent a message is in gray on the left, tables line up and errors are red. The console stays open while there is some to read. A command without output closes it. **Page Up**, **Page Down** and the mouse wheel scroll, and **Ctrl+L** clears.
@@ -219,10 +219,10 @@ For maintenance or a new chat, start with `docs/FINDINGS.md` in the source archi
 
 ## Remove
 
-Close the game. Remove Shrek2Widescreen.asi and the winmm.dll supplied with this release if no other mod uses it. Remove the corresponding winmm override. Keep d3d8to9 and its override if you still use them. Settings and saves remain in place. The ASI does not revert changes already applied to the generated INIs. Restoring an older User.ini can also restore old save-slot metadata. Select an original resolution before uninstalling if you want to return to the stock mode list.
+Close the game. Remove Shrek2Tweaks.asi and the winmm.dll supplied with this release if no other mod uses it. Remove the corresponding winmm override. Keep d3d8to9 and its override if you still use them. Settings and saves remain in place. The ASI does not revert changes already applied to the generated INIs. Restoring an older User.ini can also restore old save-slot metadata. Select an original resolution before uninstalling if you want to return to the stock mode list.
 
 ## Build from source
 
 Building the embedded Book Ink face requires Python 3 and `fontTools` with SVG path support. Neither is required to play.
 
-Run `make` on Linux with the i686-w64-mingw32 MinGW-w64 C++ compiler. Output is `build/Shrek2Widescreen.asi`. Run `make test SYSTEM="/path/to/Shrek 2/System"` with the original package, a host C++ compiler, sha256sum and llvm-readobj. Run `make test-layout` with Wine to check the Win32 layout hooks. Run `make test-close` with Wine to check viewport message handling and the shutdown timeout. Run `make test-scale` with Wine and a Direct3D 9 capable display for menu and supersampling checks. For release packaging run `make release LOADER_ZIP=/path/to/Ultimate-ASI-Loader.zip` with the official v10.1.4 Win32 archive and bsdtar. The Makefile checks the loader checksum. No game assets are bundled.
+Run `make` on Linux with the i686-w64-mingw32 MinGW-w64 C++ compiler. Output is `build/Shrek2Tweaks.asi`. Run `make test SYSTEM="/path/to/Shrek 2/System"` with the original package, a host C++ compiler, sha256sum and llvm-readobj. Run `make test-layout` with Wine to check the Win32 layout hooks. Run `make test-close` with Wine to check viewport message handling and the shutdown timeout. Run `make test-scale` with Wine and a Direct3D 9 capable display for menu and supersampling checks. For release packaging run `make release LOADER_ZIP=/path/to/Ultimate-ASI-Loader.zip` with the official v10.1.4 Win32 archive and bsdtar. The Makefile checks the loader checksum. No game assets are bundled.

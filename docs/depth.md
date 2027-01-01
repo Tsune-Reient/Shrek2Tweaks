@@ -67,4 +67,4 @@ These must change together. The render scale depth surface uses the same float f
 - Reversing on a true integer buffer has not been tested. It should match the original precision.
 - Surfaces on exactly the same plane can still flicker.
 
-`Shrek2Widescreen.log` has a `Depth buffer:` line: `reversed 32-bit float`, `reversed 24-bit float`, `reversed, game's format`, or `original`. Without the wrapper it reports `d3d8to9 is required` instead. To compare with the original, set `ReversedDepth=0` under `[Video]` in `System/Shrek2Widescreen.ini` and restart.
+`Shrek2Tweaks.log` has a `Depth buffer:` line: `reversed 32-bit float`, `reversed 24-bit float`, `reversed, game's format`, or `original`. Without the wrapper it reports `d3d8to9 is required` instead. To compare with the original, set `ReversedDepth=0` under `[Video]` in `System/Shrek2Tweaks.ini` and restart.

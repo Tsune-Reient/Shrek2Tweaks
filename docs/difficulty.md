@@ -1,6 +1,6 @@
 # Optional difficulty modes
 
-Change **Game → Advanced → Difficulty** at any time. The selection applies globally, including existing saves, and is stored in `System/Shrek2Widescreen.ini` under `[Game] Difficulty`. Missing or unrecognized values select Vanilla. Existing named selections remain valid (Easy now means the newly balanced Easy mode).
+Change **Game → Advanced → Difficulty** at any time. The selection applies globally, including existing saves, and is stored in `System/Shrek2Tweaks.ini` under `[Game] Difficulty`. Missing or unrecognized values select Vanilla. Existing named selections remain valid (Easy now means the newly balanced Easy mode).
 
 | Mode | Standard 5 HP hit | Hits from 100 HP | Ordinary enemy HP loss |
 |---|---:|---:|---:|

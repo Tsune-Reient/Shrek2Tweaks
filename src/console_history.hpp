@@ -18,7 +18,7 @@ std::string encode(const String& text) {
     return utf8;
 }
 std::vector<String> load() {
-    if(swprintf(path,MAX_PATH,L"%lsShrek2Widescreen.history",root)<0) *path=0;
+    if(swprintf(path,MAX_PATH,L"%lsShrek2Tweaks.history",root)<0) *path=0;
     std::string text;
     if(!*path || !options::readFile(path,text)) return {};
     std::vector<String> entries;

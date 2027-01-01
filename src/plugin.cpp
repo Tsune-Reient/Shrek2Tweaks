@@ -2140,6 +2140,8 @@ DWORD* importSlot(HMODULE module,const char* name,const char* library) {
     return nullptr;
 }
 
+#include "branding.hpp"
+
 void start() {
     HMODULE game = GetModuleHandleW(nullptr), core = GetModuleHandleW(L"Core.dll");
     auto eng = reinterpret_cast<Byte*>(GetModuleHandleW(L"Engine.dll"));
@@ -2147,9 +2149,19 @@ void start() {
     auto leaf = wcsrchr(root,L'\\');
     if (!leaf || _wcsicmp(leaf+1,L"game.exe")) return;
     leaf[1]=0;
-    if (swprintf(logPath,MAX_PATH,L"%lsShrek2Widescreen.log",root)<0) return;
-    log("Shrek2Widescreen ASI 4.0");
-    if(swprintf(settings,MAX_PATH,L"%lsShrek2Widescreen.ini",root)<0) return;
+    if (!branding::path(logPath,root,L"Shrek2Tweaks.log")) return;
+    if (branding::legacyPresent(root)) {
+        log("Shrek2Tweaks: disable or remove Shrek2Widescreen.asi before loading the new ASI.");
+        return;
+    }
+    branding::migrate(root,L"Shrek2Widescreen.log",L"Shrek2Tweaks.log");
+    log("Shrek2Tweaks ASI 4.0.1");
+    if (!branding::migrate(root,L"Shrek2Widescreen.ini",L"Shrek2Tweaks.ini") ||
+        !branding::migrate(root,L"Shrek2Widescreen.history",L"Shrek2Tweaks.history")) {
+        log("Shrek2Tweaks: could not migrate legacy settings/history; startup aborted to avoid losing preferences.");
+        return;
+    }
+    if(!branding::path(settings,root,L"Shrek2Tweaks.ini")) return;
     options::addMissing();
     scale::load();
     display::load();
