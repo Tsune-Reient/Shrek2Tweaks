@@ -13,25 +13,32 @@ An ASI plugin for **Shrek 2 (2004, PC)** by KnowWonder. It fixes widescreen, hig
 - **Gameplay:** six difficulty levels, optional chained jump kills, faster Puss in Boots boss fight, skippable introductions and save-menu fixes.
 - **Languages:** independently select text and voices from compatible original PC editions. Russian retail is confirmed; other editions have not all been tested.
 
-## Screenshots and gameplay
+## Screenshots
 
-**32:9 — 3840 × 1080**
+| 4:3 (1440×1080) | 16:9 (1920×1080) | Ultrawide (2560×1080) |
+| --- | --- | --- |
+| [![4:3](site/assets/swamp-4-3.webp)](site/assets/swamp-4-3.webp) | [![16:9](site/assets/swamp-16-9.webp)](site/assets/swamp-16-9.webp) | [![Ultrawide](site/assets/swamp-21-9.webp)](site/assets/swamp-21-9.webp) |
+
+**32:9 (3840×1080)**
 
 [![Shrek's Swamp at 32:9 with Screen Edges HUD](site/assets/swamp-32-9.webp)](site/assets/swamp-32-9.webp)
 
+See also [5120×1440 (32:9)](https://tsune-reient.github.io/Shrek2Tweaks/#gallery) on the website.
+
+## Gameplay
+
 **Chained jump attacks**
 
-![Shrek defeating two peasants in one chained jump attack in The Hunt](site/assets/chain-kills.gif)
+![Shrek defeating four peasants in one chained jump attack in The Hunt](site/assets/chain-kills.gif)
 
-Bounce from one regular enemy to the next without losing the original impact animation and blue effect. Recorded in The Hunt, Part 4 near the jumping mushrooms; the original enemies approach Shrek naturally.
+Four peasants, one jump attack.
 
 **Improved Puss in Boots boss fight**
 
-![Puss in Boots boss fight with the improved option enabled](site/assets/puss-fight.gif)
+![Shrek dodging Puss in Boots during the improved boss fight](site/assets/puss-fight.gif)
 
-Puss moves straight into his next attack and performs fight moves at twice the original speed. The clip is played in real time; Shrek is invulnerable for this demonstration.
+Puss attacks twice as fast and skips idle waits between moves.
 
-See the [website gallery](https://tsune-reient.github.io/Shrek2Tweaks/#gallery) for matching 4:3, 16:9 and ultrawide views and another 32:9 scene. All gameplay captures use v4.0.2 and the Screen Edges HUD.
 
 ## Difficulty
 
