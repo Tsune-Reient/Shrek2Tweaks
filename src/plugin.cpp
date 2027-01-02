@@ -2166,7 +2166,7 @@ void start() {
         return;
     }
     branding::migrate(root,L"Shrek2Widescreen.log",L"Shrek2Tweaks.log");
-    log("Shrek2Tweaks ASI 4.0.1");
+    log("Shrek2Tweaks ASI 4.0.2");
     if (!branding::migrate(root,L"Shrek2Widescreen.ini",L"Shrek2Tweaks.ini") ||
         !branding::migrate(root,L"Shrek2Widescreen.history",L"Shrek2Tweaks.history")) {
         log("Shrek2Tweaks: could not migrate legacy settings/history; startup aborted to avoid losing preferences.");

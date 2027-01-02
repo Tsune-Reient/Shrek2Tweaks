@@ -1,4 +1,4 @@
-# Shrek2Tweaks 4.0.1
+# Shrek2Tweaks 4.0.2
 
 Formerly Shrek 2 Widescreen. A 32-bit native plugin for the KnowWonder PC release of Shrek 2 (2004). Use the game's Direct3D renderer. The ASI runs at launch and keeps the original game binaries and Unreal package intact.
 
@@ -18,7 +18,7 @@ High-FPS collision and timing fixes, improved save-menu behavior, optional chain
 4. On Wine or Proton, use `WINEDLLOVERRIDES="winmm,d3d8=n,b"` so that both DLLs load. In Faugus, put the setting on its own line in Launch Arguments before any existing commands. Merge with other DLL overrides if needed. Windows needs no launch setting.
 5. Launch normally. The default is borderless fullscreen at the desktop resolution. In all three modes, use **Options → Video → Resolution → Apply Changes → Keep Settings**. Use **Back** or **Escape** to leave Options.
 
-After updating the ASI, fully quit and relaunch the game. Check the newest launch block in `System/Shrek2Tweaks.log` for `Shrek2Tweaks ASI 4.0.1`.
+After updating the ASI, fully quit and relaunch the game. Check the newest launch block in `System/Shrek2Tweaks.log` for `Shrek2Tweaks ASI 4.0.2`.
 
 The plugin accepts different `game.exe` builds but still checks `Core.dll`, `Engine.dll`, `GUI.dll`, `D3DDrv.dll` and `SHGame.u`. A different language executable must use compatible engine files and imports. For other language editions, use the importer below instead of replacing the English engine. Check `System/Shrek2Tweaks.log` for activation or a mismatch.
 
