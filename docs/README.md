@@ -109,6 +109,8 @@ Choose one of three display modes.
 - **Fullscreen** uses the game's fullscreen renderer. Choose the desired resolution on the Video page.
 - **Windowed** opens a framed window sized to fit the desktop work area. Fitting the frame does not change the selected resolution.
 
+In Borderless Fullscreen and Windowed, gameplay continues when another window has focus. Actual minimization and exclusive fullscreen retain the original behavior. A deliberate in-game pause is not cleared by switching focus.
+
 **Refresh Rate** defaults to the current display rate. In Fullscreen, select a rate supported by the renderer at the active resolution. In Borderless Fullscreen and Windowed the field is greyed out and shows the desktop rate. The fullscreen choice is preserved. To follow the desktop again, close the game and remove `RefreshRate` under `[Video]` in `System/Shrek2Tweaks.ini`. Refresh rate is not an FPS limiter.
 
 The plugin saves `DisplayMode` under `[Video]` in `System/Shrek2Tweaks.ini`. This takes precedence over StartupFullscreen. With the game closed, remove the DisplayMode line to restore borderless fullscreen.

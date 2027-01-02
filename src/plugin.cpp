@@ -2085,8 +2085,14 @@ void modules() {
             DWORD hide=DWORD(display::setCursor);
             if(!cursor || !writeBytes(cursor,&hide,sizeof hide)) log("Viewport cursor hook failed");
             DWORD hook=DWORD(display::dispatch);
-            log(viewport::requestExit && writeBytes(table+7,&hook,sizeof hook)
-                ? "WinDrv: viewport close active" : "Viewport close hook failed");
+            bool installed=viewport::requestExit && writeBytes(table+7,&hook,sizeof hook);
+            log(installed ? "WinDrv: viewport close active" : "Viewport close hook failed");
+            // WinDrv's WM_ACTIVATE FExec call at 0x11108940; SIZE_MINIMIZED uses a separate call.
+            auto b=reinterpret_cast<Byte*>(win);
+            if(installed && verify(L"WinDrv.dll","adc511b1ad39fbe94054be7b5f5f0838a3caf81f157c4a5b1b53bde5c7039cd3") &&
+               !std::memcmp(b+0x8940,"\x8b\x51\x30\x83\xc1\x30\xff\x12",8) &&
+               branch(b+0x8940,backgroundFocus::activation,8)) log("WinDrv: background gameplay active");
+            else log("WinDrv: background gameplay hook unavailable");
         }
     }
     auto kw=reinterpret_cast<Byte*>(GetModuleHandleW(L"KWGame.dll"));

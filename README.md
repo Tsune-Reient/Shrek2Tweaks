@@ -8,7 +8,7 @@ A modernization mod for the **2004 PC game by KnowWonder**. Play on modern displ
 
 ## Features
 
-- **Widescreen and ultrawide:** corrected field of view, HUD, menus and movies; fullscreen, borderless and windowed modes.
+- **Widescreen and ultrawide:** corrected field of view, HUD, menus and movies; fullscreen, borderless and windowed modes (gameplay continues on focus loss in the latter two).
 - **Better graphics:** up to 4× supersampling, adjustable sharpening, graphics presets, anisotropic filtering and reduced z-fighting.
 - **High-FPS fixes:** fixes for frame-rate-dependent physics, moving platforms, camera movement, animations and effects.
 - **Modern controls:** remappable keyboard and gamepad controls, controller navigation and adjustable camera sensitivity.

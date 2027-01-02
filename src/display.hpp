@@ -1,4 +1,5 @@
 #pragma once
+#include "focus.hpp"
 namespace pad {
 void listen(HWND);
 void raw(UINT,WPARAM,LPARAM);
@@ -16,6 +17,7 @@ HWND window;
 Byte *device,*viewportPtr;
 int width,height;
 bool menuVisible,migrate,restoreBook;
+backgroundFocus::Policy focusPolicy;
 constexpr UINT change=WM_APP+0x532, refreshGamma=WM_APP+0x533;
 constexpr UINT updateSettings=WM_APP+0x534, changeRate=WM_APP+0x535;
 std::vector<int> rates{60};
@@ -179,7 +181,7 @@ setRes(Byte* d,void*,Byte* vp,int w,int h,int full,int bytes,int save) {
     restoreBook=menuVisible;
     updateRates(d,hwnd);
     if(!window && advancedConfig::generated) PostMessageW(hwnd,updateSettings,0,1);
-    if(hwnd!=window) pad::listen(hwnd);
+    if(hwnd!=window) { pad::listen(hwnd); focusPolicy={}; }
     device=d; viewportPtr=vp; window=hwnd;
     remember(requestedW,requestedH);
     scale::fillClient=mode==borderless;
@@ -319,7 +321,8 @@ dispatch(Byte* self,void*,UINT msg,WPARAM key,LPARAM flags) {
             }
             return 0;
         }
-        if(msg==WM_DESTROY) { window=nullptr; viewportPtr=device=nullptr; desktopRate=0; }
+        if(msg==WM_DESTROY) { window=nullptr; viewportPtr=device=nullptr; desktopRate=0; focusPolicy={}; }
+        if(msg==WM_SIZE && key==SIZE_MINIMIZED) focusPolicy.minimized=true;
         if(msg==WM_KILLFOCUS || msg==WM_SIZE) pointer.valid=false;
         if(msg==WM_SETFOCUS) restoreBook=menuVisible;
         // WinDrv otherwise feeds the restored client size back into SETRES.
@@ -344,7 +347,14 @@ dispatch(Byte* self,void*,UINT msg,WPARAM key,LPARAM flags) {
             } else pointer.valid=false;
         }
     }
+    auto previousSkip=backgroundFocus::skipViewport;
+    backgroundFocus::skipViewport=nullptr;
+    if(msg==WM_ACTIVATE && hwnd==window && viewportPtr && focusPolicy.suppress(
+        mode==fullscreen || (*reinterpret_cast<DWORD*>(viewportPtr+0x1ac)&1),
+        LOWORD(key)!=WA_INACTIVE,HIWORD(key)!=0 || IsIconic(hwnd)))
+        backgroundFocus::skipViewport=viewportPtr;
     auto result=viewport::dispatch(self,nullptr,msg,key,flags);
+    backgroundFocus::skipViewport=previousSkip;
     if(msg==WM_MOUSEMOVE && hwnd==window && scale::fillClient && viewportPtr && GetForegroundWindow()==hwnd) {
         RECT client;
         POINT p;

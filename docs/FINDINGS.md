@@ -4,6 +4,12 @@
 
 ## Current status
 
+### 2027-01-02 — background gameplay in windowed modes
+
+WinDrv `UWindowsViewport::ViewportWndProc` (`0x11108660`) invokes `OnGameMinimize` on ordinary `WM_ACTIVATE/WA_INACTIVE` and `OnGameMaximize` on activation, even without minimization. A retail game A/B probe measured the real `ULevel` double clock at +0xD4 and the LevelInfo pauser at +1272. The original windowed build held simulation time at 14.3864 s throughout ~12 s of unfocused window time. The corrected windowed and borderless builds advance simulation at ~1.0x wall time across an actual separate foreground window and recover focus normally (isolated Wine/headless Gamescope). Actual window minimization still pauses and restoration resumes; the native `Pause` key pause remained unchanged across loss/regain in a Proton-CachyOS/DXVK test. Unpaused Proton/DXVK on RX 7800 XT at 144 Hz also passed both modes: the inactive clock advanced 13.0165 to 18.0172 s (5.0007 s) in Windowed and 13.0235 to 18.0235 s (5.0000 s) in Borderless during five elapsed wall seconds; both focus recoveries and normal closes succeeded.
+
+The ASI redirects only the shared activation FExec call at `WinDrv+0x8940` after matching the supported binary hash and eight original instruction bytes. It suppresses the paired script calls only for the current visible nonexclusive viewport. `WM_SIZE/SIZE_MINIMIZED` has its own independent call at `0x11108A49`; exclusive activation behavior and native `WM_KILLFOCUS` device/input cleanup remain intact. Driver, GPU and actual focus transitions were tested on Linux; native Windows and audio behavior are not independently validated. The complete package, close (including the new activation policy), layout, scale and branding regression targets passed. This is not a render/physics timing change.
+
 ### 2026-12-31 — verified integrated update and save-menu fixes
 
 Installed and rebuilt ASI SHA-256 `77ab292877a2bfcec95a5619612e8e8a6a10c4951634988e3c1ec3462c5f45c9` (19:11 MSK). All previous FPS and UI corrections are retained. The original slot-six hover/pressed script omission and dynamic Russian delete label are fixed; all six native style arrays passed in empty and occupied configurations, and the full native regression suite passed. The owner previously confirmed the barrel fix. The regular game, source build, and rebuilt runtime archive match. See the [current handoff](SESSION-HANDOFF-2026-12-31.md), [save-menu validation](SAVE-MENU-FIXES-2026-12-31.md), and [Karma audit / remaining candidate](FPS-AUDIT-2026-12-31-1841-karma.md).
