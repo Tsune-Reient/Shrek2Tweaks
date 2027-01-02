@@ -44,7 +44,7 @@ If upgrading from Shrek 2 Widescreen, remove or move the old `Shrek2Widescreen.a
 
 Vanilla · Easy · Normal · Hard · Shrek Must Die · Happily Ever After... or Not
 
-Vanilla preserves original damage. Higher modes increase the challenge, and the final mode makes an accepted damaging hit lethal. See [difficulty details](docs/difficulty.md).
+Vanilla preserves original damage. Higher modes increase the challenge, and the final mode makes an accepted damaging hit lethal. Shrek Must Die and Happily Ever After... or Not remove save fairies and restart the level on death. See [difficulty details](docs/difficulty.md).
 
 ## Languages
 

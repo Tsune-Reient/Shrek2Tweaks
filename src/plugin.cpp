@@ -1023,6 +1023,7 @@ void __fastcall tickWorld(Byte* level,LevelTick* table,float elapsed) {
         geyser::resetLevel();
         airAttack::resetLevel();
         airAttack::install();
+        difficulty::refreshFairyClass();
         lastInfo=actors[0];
         camera::pending=true;
         bindings::consoleKey(display::viewportPtr);
@@ -1108,7 +1109,11 @@ bool engine(Byte* b) {
         if(!cameraInput::install(natives)) log("Camera fractional input hook failed");
         if(!airAttack::installDamageHooks(natives,core)) log("Air attack damage hooks unavailable");
         if(!difficulty::install(natives,core)) log("Difficulty hooks unavailable");
-        else log("Difficulty: damage modifiers available");
+        else {
+            log("Difficulty: damage modifiers available");
+            if(!difficulty::installCheckpoints(natives,core,b)) log("Difficulty: no-checkpoint hooks unavailable");
+            else log("Difficulty: no checkpoints in the two hardest modes");
+        }
         if(!airAttack::installLandingHook(b)) log("Air attack ground landing hook unavailable");
         originalRand=natives[0xa7];
         DWORD hook=DWORD(blinkRand);
@@ -1864,8 +1869,8 @@ drawAdvanced(Byte* controller,Byte* canvas) {
                    r.setting<Extra ? titles[r.setting] : fields[r.setting-Extra].label;
         bool highlighted=popup ? popup==c : keyboardFocus ? focused : r.hover();
         if(highlighted && r.setting==Difficulty) {
-            constexpr Text en[]={L"Original damage (20 standard hits)",L"12 standard hits to defeat you",L"6 standard hits to defeat you",L"4 standard hits to defeat you",L"2 standard hits; enemies take half damage",L"One hit kills you or regular enemies"};
-            constexpr Text ru[]={L"Оригинальный урон (20 обычных ударов)",L"12 обычных ударов до гибели",L"6 обычных ударов до гибели",L"4 обычных удара до гибели",L"2 обычных удара; урон по врагам вдвое меньше",L"Герой и обычные враги погибают от одного удара"};
+            constexpr Text en[]={L"Original damage (20 standard hits)",L"12 standard hits to defeat you",L"6 standard hits to defeat you",L"4 standard hits to defeat you",L"2 hits; enemies take half damage; no checkpoints",L"One hit kills you or regular enemies; no checkpoints"};
+            constexpr Text ru[]={L"Оригинальный урон (20 обычных ударов)",L"12 обычных ударов до гибели",L"6 обычных ударов до гибели",L"4 обычных удара до гибели",L"2 удара; урон врагам вдвое ниже; без точек сохранения",L"Один удар по герою или врагу; без точек сохранения"};
             int item=r.pending>=0?r.pending:r.selected();
             hint=language::text.russian()?ru[item]:en[item];
         } else if(highlighted)

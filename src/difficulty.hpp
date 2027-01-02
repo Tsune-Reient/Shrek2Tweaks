@@ -8,6 +8,126 @@ constexpr const wchar_t* names[]={L"Vanilla",L"Easy",L"Normal",L"Hard",L"Shrek M
 constexpr const wchar_t* russian[]={L"Оригинал",L"Легко",L"Нормально",L"Сложно",L"Шрек должен умереть",L"Долго и счастливо... или нет"};
 int mode=Vanilla;
 bool installed;
+bool checkpointsInstalled;
+constexpr bool noCheckpoints(int selected) { return selected==ShrekMustDie || selected==HappilyEverAfter; }
+
+// Only override the stock death-state branch selecting a slotted checkpoint.
+// Its existing fallback travels to ?restart. A loaded save needs the original map name.
+Rand originalJumpIfNot;
+void __fastcall __attribute__((force_align_arg_pointer))
+deathJump(void* self,void*,ScriptFrame* frame,int* result) {
+    Byte* restart=nullptr;
+    if(checkpointsInstalled && noCheckpoints(mode) && frame && frame->node && frame->code &&
+       ue::ready()) {
+        auto state=reinterpret_cast<ue::State*>(frame->node);
+        auto& script=state->base.script;
+        if(script.count==532 && script.data && frame->code==script.data+0x15f &&
+           !std::memcmp(script.data+0x15e,"\x07\xe0\x01\x6f\x84\x39\x4a",7) &&
+           !std::memcmp(script.data+0x1f0,"\x05\x00\x00\x1f?restart",12) &&
+           state==ue::find<ue::State>(L"SHGame.ShHeroPawn.stateHeroDying") &&
+           airAttack::isPlayerHero(static_cast<ue::Object*>(frame->object)))
+            restart=script.data+0x1e0;
+    }
+    originalJumpIfNot(self,frame,result);
+    if(restart) frame->code=restart;
+}
+
+// A loaded .usa replaces the engine's LastURL with the save filename.
+// LevelEnterText is the original retail map identifier, serialized in saves.
+Rand originalStringConst;
+using AssignString=ue::Array<wchar_t>* (__thiscall *)(ue::Array<wchar_t>*,const wchar_t*);
+AssignString assignString;
+std::wstring checkedMapName(const ue::Array<wchar_t>& value) {
+    if(!value.data || value.count<2 || value.count>64 || value.data[value.count-1]) return {};
+    std::wstring name(value.data,value.count-1);
+    if(name.size()>4 && !_wcsicmp(name.c_str()+name.size()-4,L".unr")) name.resize(name.size()-4);
+    if(name.empty() || name.find_first_not_of(L"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_")!=std::wstring::npos) return {};
+    return name;
+}
+void __fastcall __attribute__((force_align_arg_pointer))
+restartString(void* self,void*,ScriptFrame* frame,int* result) {
+    std::wstring map;
+    if(checkpointsInstalled && noCheckpoints(mode) && result && frame && frame->node && frame->code &&
+       ue::ready()) {
+        auto state=reinterpret_cast<ue::State*>(frame->node);
+        auto& script=state->base.script;
+        if(script.count==532 && script.data &&
+           (frame->code==script.data+0x14e || frame->code==script.data+0x1f4) &&
+           !std::memcmp(frame->code-1,"\x1f?restart",10) &&
+           state==ue::find<ue::State>(L"SHGame.ShHeroPawn.stateHeroDying") &&
+           airAttack::isPlayerHero(static_cast<ue::Object*>(frame->object))) {
+            auto hero=static_cast<ue::Actor*>(frame->object);
+            auto text=hero->level?ue::property<ue::Array<wchar_t>>(hero->level,L"Engine.LevelInfo.LevelEnterText"):nullptr;
+            if(text) map=checkedMapName(*text);
+            if(!map.empty()) {
+                auto package=ue::outerOf(&hero->object);
+                auto path=std::wstring(root)+L"..\\Maps\\"+map+L".unr";
+                DWORD attrs=GetFileAttributesW(path.c_str());
+                if(!package || !_wcsicmp(ue::nameOf(package),map.c_str()) ||
+                   attrs==INVALID_FILE_ATTRIBUTES || (attrs&FILE_ATTRIBUTE_DIRECTORY)) map.clear();
+            }
+        }
+    }
+    originalStringConst(self,frame,result);
+    if(!map.empty()) assignString(reinterpret_cast<ue::Array<wchar_t>*>(result),map.c_str());
+}
+
+bool checkpointTouch(ue::Function* fn) {
+    if(!fn) return false;
+    switch(fn->base.script.count) {
+    case 225: return fn==ue::find<ue::Function>(L"SHGame.SavePointFairy.Touch");
+    case 331: return fn==ue::find<ue::Function>(L"SHGame.SHSavePoint.Touch");
+    case 129: return fn==ue::find<ue::Function>(L"KWGame.SavePoint.Touch");
+    }
+    return false;
+}
+
+// Cull only fairies and their owned effects at the native actor draw entry.
+// Never change persistent visibility, collision or state fields in a save.
+using RenderActor=void (__thiscall *)(ue::Object**,void*,void*,void*,void*);
+RenderActor originalRenderActor;
+ue::Class* fairyClass;
+int fairyOwnerOffset=-1;
+void refreshFairyClass() {
+    fairyClass=ue::find<ue::Class>(L"SHGame.SavePointFairy");
+    auto owner=ue::find<ue::Property>(L"Engine.Actor.Owner");
+    fairyOwnerOffset=owner?owner->offset:-1;
+}
+bool fairyVisual(ue::Object* actor) {
+    if(!fairyClass || fairyOwnerOffset<0) return false;
+    for(int i=0;actor && i<4;++i) {
+        if(ue::derivesFrom(actor->objectClass,fairyClass)) return true;
+        actor=ue::At<ue::Object*>(actor,fairyOwnerOffset);
+    }
+    return false;
+}
+void __fastcall __attribute__((force_align_arg_pointer))
+renderActor(ue::Object** dynamic,void*,void* scene,void* lights,void* projectors,void* ri) {
+    if(checkpointsInstalled && noCheckpoints(mode) && dynamic && fairyVisual(*dynamic)) return;
+    originalRenderActor(dynamic,scene,lights,projectors,ri);
+}
+bool installCheckpoints(Rand* natives,HMODULE core,Byte* engine) {
+    auto site=engine+0x499e;
+    auto jump=natives[7],stringConst=natives[0x1f];
+    auto expected=reinterpret_cast<Rand>(reinterpret_cast<Byte*>(core)+0x33b30);
+    auto thunk=reinterpret_cast<Rand>(reinterpret_cast<Byte*>(core)+0x2e7d);
+    auto stringBody=reinterpret_cast<Rand>(reinterpret_cast<Byte*>(core)+0x3d0e0);
+    auto stringThunk=reinterpret_cast<Rand>(reinterpret_cast<Byte*>(core)+0x2d9c);
+    if((jump!=expected && jump!=thunk) || (stringConst!=stringBody && stringConst!=stringThunk) || std::memcmp(site,"\xe9\x6d\x7d\x19\x00",5)) return false;
+    originalJumpIfNot=jump;
+    originalStringConst=stringConst;
+    assignString=reinterpret_cast<AssignString>(reinterpret_cast<Byte*>(core)+0x3fbc);
+    originalRenderActor=reinterpret_cast<RenderActor>(engine+0x19c710);
+    DWORD hook=DWORD(deathJump),old=DWORD(jump),str=DWORD(restartString),oldStr=DWORD(stringConst);
+    if(!writeBytes(natives+7,&hook,4)) return false;
+    if(!writeBytes(natives+0x1f,&str,4) || !branch(site,renderActor,5,true)) {
+        writeBytes(natives+7,&old,4);
+        writeBytes(natives+0x1f,&oldStr,4);
+        return false;
+    }
+    checkpointsInstalled=true;
+    return true;
+}
 
 int parse(const wchar_t* value) {
     for(int i=0;i<Count;++i) if(!_wcsicmp(value,names[i])) return i;
@@ -95,6 +215,7 @@ process(ue::Object* self,void*,ScriptFrame* frame,void* result) {
         return;
     }
     auto fn=reinterpret_cast<ue::Function*>(frame->node);
+    if(checkpointsInstalled && noCheckpoints(mode) && checkpointTouch(fn)) return;
     auto target=identify(fn);
     if(target==None || !damageParameter(fn)) {
         originalProcess(self,frame,result);

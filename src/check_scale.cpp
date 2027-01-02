@@ -33,6 +33,11 @@ static const wchar_t* __thiscall puppetName(void* object) {
 }
 static void checkDifficulty() {
     using namespace difficulty;
+    for(int m=Vanilla;m<Count;++m)
+        assert(noCheckpoints(m)==(m==ShrekMustDie || m==HappilyEverAfter));
+    wchar_t map[]=L"8_Prison_PIB.unr", bad[]=L"../Save1.usa";
+    assert(checkedMapName({map,int(std::size(map)),int(std::size(map))})==L"8_Prison_PIB");
+    assert(checkedMapName({bad,int(std::size(bad)),int(std::size(bad))}).empty());
     int hits[]={20,12,6,4,2};
     for(int m=Vanilla;m<=ShrekMustDie;++m) {
         int damage=playerAmount(m,5,100);
